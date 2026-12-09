@@ -14,7 +14,7 @@
 ## 載入
 
 ```sh
-npm install                      # 只裝型別檢查要用的 typescript 與 @types/node，plugin 本身不需要
+pnpm install                     # 只裝型別檢查要用的 typescript 與 @types/node，plugin 本身不需要
 orca plugin validate .
 orca plugin dev load .           # 第一次會印出 fingerprint，確認權限後：
 orca plugin dev load . --approve <fingerprint>
@@ -80,5 +80,5 @@ test/fixtures/    各 CLI 的輸出範例（皆為虛構資料）
 ```sh
 orca plugin test .      # 解析、資料層、畫面決策與導覽的測試
 orca plugin validate .
-npm run typecheck
+pnpm typecheck
 ```

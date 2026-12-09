@@ -1,6 +1,7 @@
 {
   "name": "ink-mist-overview",
   "private": true,
+  "packageManager": "pnpm@11.4.0",
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "orca plugin test ."
