@@ -14,12 +14,15 @@
     /* Line colours stay clear of the status hues (red, orange, amber, green, the run blue). */
     --l1: #0f7f76; --l2: #6a55b8; --l3: #96508e; --l4: #4f6c8a;
     --neutral-line: color-mix(in srgb, var(--muted-fg) 70%, transparent);
+    /* Agent name chips: a tint behind the name, too faint to read as a status. */
+    --claude: #b8613f; --codex: #4f6c8a;
   }
   html.dark {
     --bg: var(--orca-background, #0b0c10); --fg: var(--orca-foreground, #e8e9ee);
     --muted-fg: var(--orca-muted-foreground, #8e93a0); --border: var(--orca-border, #2a2d36);
     --run: #7fa8ff; --wait: #f1b640; --wait-fill: #f1b640; --bad: #f27166; --ok: #5fd08a;
     --l1: #4fb8ad; --l2: #a294e0; --l3: #c98cc2; --l4: #8aa4c2;
+    --claude: #e08a68; --codex: #8aa4c2;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -123,8 +126,8 @@
   .diff .mrow { min-height: 22px; font-size: 12px; }
   section.q { container-type: inline-size; }
   .quota { display: grid; gap: 10px; }
-  .qline { display: grid; grid-template-columns: 50px 1fr 1fr; gap: 6px 14px; align-items: start; }
-  .quota.three .qline { grid-template-columns: 50px 1fr 1fr 1fr; }
+  .qline { display: grid; grid-template-columns: 96px 1fr 1fr; gap: 6px 14px; align-items: start; }
+  .quota.three .qline { grid-template-columns: 96px 1fr 1fr 1fr; }
   /* Too narrow for the name beside its gauges: the name takes a row, the gauges fill the rows below at whatever count fits. */
   @container (max-width: 300px) {
     .qline, .quota.three .qline { grid-template-columns: repeat(auto-fit, minmax(min(84px, 100%), 1fr)); }
@@ -138,13 +141,18 @@
   @container (max-width: 300px) { .qline .gap { display: none; } }
   .win .head span { white-space: nowrap; }
   .win .head b { font-size: 13px; font-weight: 500; color: var(--muted-fg); }
-  .win.hot .head b { font-weight: 700; color: var(--fg); } .win.bad .head b { font-weight: 700; color: var(--bad); }
+  .win.hot .head b { font-weight: 700; color: var(--wait); } .win.bad .head b { font-weight: 700; color: var(--bad); }
   .bar { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--muted-fg) 70%, transparent); }
-  .win.hot .bar i { background: var(--fg); } .win.bad .bar i { background: var(--bad); }
+  .win.hot .bar i { background: var(--wait-fill); } .win.bad .bar i { background: var(--bad); }
+  .win.hot .reset { color: var(--wait); }
   .win .reset { font-size: 11px; text-align: right; color: var(--muted-fg); white-space: nowrap; }
   .win.bad .reset { color: var(--bad); }
   .agent { font-size: 13px; padding-bottom: 2px; min-width: 0; line-height: 1.2; }
+  .agent .chip { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .agent .chip.claude { color: var(--claude); background: color-mix(in srgb, var(--claude) 16%, transparent); }
+  .agent .chip.codex { color: var(--codex); background: color-mix(in srgb, var(--codex) 16%, transparent); }
+  .agent small { margin-top: 2px; }
   .agent small { display: block; font-size: 11px; color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .qerr { grid-column: 2 / -1; font-size: 11px; color: var(--bad); padding-bottom: 2px; }
 
@@ -279,7 +287,7 @@
       ? `<div class="win ${c.tone || ''}" title="${esc(c.title)}"><div class="head"><span>${esc(c.label)}</span><b class="num">${c.percent}</b></div><div class="bar"><i style="width:${Math.min(c.percent, 100)}%"></i></div>${c.tone && c.reset ? `<div class="reset num">${esc(c.reset)} 後</div>` : ''}</div>`
       : '<div class="gap"></div>'
     const line = (l) => {
-      const name = `<span class="agent" title="${esc(l.title)}">${esc(l.agent)}${l.account ? `<small>${esc(l.account)}</small>` : ''}</span>`
+      const name = `<span class="agent" title="${esc(l.title)}"><span class="chip ${l.agent === 'claude' || l.agent === 'codex' ? l.agent : ''}">${esc(l.agent)}</span>${l.account ? `<small>${esc(l.account)}</small>` : ''}</span>`
       return `<div class="qline">${name}${l.error ? '<span class="qerr">讀取失敗</span>' : l.cells.map(cell).join('')}</div>`
     }
     return `<div class="label">額度</div><div class="quota ${q.columns.length === 3 ? 'three' : ''}">${q.lines.map(line).join('')}</div>`
