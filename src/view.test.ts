@@ -137,7 +137,6 @@ test('counters: platform rows, failed or stuck workers plus failed schedules, ru
   assert.deepEqual(v.counts, { wait: 2, bad: 4, run: 1 }, 'a worker that waits on the person is not counted as running')
   assert.deepEqual([stuck, failed, prFails, asking].map(lampOf), ['stuck', 'bad', 'bad', 'wait'])
   assert.deepEqual(v.schedule.stops.map((x) => [x.name, x.bad]), [['晨間簡報', true]])
-  assert.equal(v.attention.filter((a) => a.tone === 'danger').length, 4)
 })
 
 test('a waiting item is the amber station; its chat is the click target', () => {

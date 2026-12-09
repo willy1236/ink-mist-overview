@@ -76,7 +76,6 @@ export type MemoryGroup = {
 export type QuotaCell = { label: string; percent: number; tone: 'hot' | 'bad' | null; reset: string | null; title: string }
 export type QuotaLine = { agent: string; account: string | null; title: string; error: boolean; cells: (QuotaCell | null)[] }
 export type Stop = { when: string; name: string; bad: boolean; title: string }
-export type Attention = { tone: 'warning' | 'danger'; text: string }
 
 export type ViewModel = {
   /** When the oldest section on screen was loaded; null before the first load. */
@@ -92,8 +91,6 @@ export type ViewModel = {
   loading: boolean
   /** A section that failed and has nothing to show. */
   notices: string[]
-  /** What the status bar names: everything that wants a person. */
-  attention: Attention[]
 }
 
 // ---- quota ----------------------------------------------------------------------------------
@@ -236,7 +233,7 @@ const lineColor = (roster: string[], name: string): string => {
   return i < 0 ? NEUTRAL : `var(--l${(i % COLORS) + 1})`
 }
 
-type Counters = { run: number; bad: number; attention: Attention[]; platform: (PlatformRow & { since: number })[] }
+type Counters = { run: number; bad: number; platform: (PlatformRow & { since: number })[] }
 
 const spur = (fromY: number, toY: number, color: string, dash?: string): Shape => ({
   type: 'path',
@@ -303,7 +300,6 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
     if (lamp === 'run') c.run++
     if (lamp === 'bad' || lamp === 'stuck') {
       c.bad++
-      c.attention.push({ tone: 'danger', text: `${STATE_TEXT[lamp]} ${w.title}` })
     }
     if (lamp === 'wait') {
       c.platform.push({
@@ -347,7 +343,6 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
     const waiting = d.item?.status === 'needs_you'
     if (d.item) {
       if (waiting) {
-        c.attention.push({ tone: 'warning', text: `等你 ${d.item.title}` })
         c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title: d.item.title, quiet: false, age: duration(now - d.item.lastActivityAt), since: d.item.lastActivityAt, tooltip: `${d.item.title} · ${who.openText}`, action: who.open })
       }
       rows.push({
@@ -398,7 +393,6 @@ function sessionRow(who: Who, s: TreeSession, now: number, c: Counters, title = 
     return { lamp: 'run', text: '', age, tag: 'run' }
   }
   if (s.state === 'waiting') {
-    c.attention.push({ tone: 'warning', text: `等你 ${who.name}` })
     c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title, quiet: false, age, since: s.stateAt ?? now, tooltip: `${who.openText}`, action: who.open })
     return { lamp: 'wait', text: '等你', age, tag: null }
   }
@@ -480,7 +474,7 @@ export function buildView(s: Snapshot, now: number): ViewModel {
   const dispatch = s.dispatch.data
   const roster = dispatch?.roster ?? []
   const handoffs = dispatch?.handoffs ?? []
-  const c: Counters = { run: 0, bad: 0, attention: [], platform: [] }
+  const c: Counters = { run: 0, bad: 0, platform: [] }
   const envOf = (name: string): string | null => dispatch?.bots.find((b) => b.name === name)?.env ?? null
 
   const lines: Line[] = []
@@ -505,11 +499,7 @@ export function buildView(s: Snapshot, now: number): ViewModel {
 
   const automations = s.automations.data?.automations ?? []
   const failedRuns = automations.filter((a) => a.enabled && failedLast(a))
-  const attention = [...c.attention, ...failedRuns.map((a): Attention => ({ tone: 'danger', text: `失敗 ${a.name}` }))]
   const quota = s.quota.data ? quotaView(s.quota.data.accounts, now) : null
-  for (const line of quota?.lines ?? []) {
-    for (const cell of line.cells) if (cell?.tone) attention.push({ tone: cell.tone === 'bad' ? 'danger' : 'warning', text: `額度 ${line.agent} ${cell.label} ${cell.percent}%` })
-  }
   const notices = (['dispatch', 'quota', 'automations', 'memory'] as const)
     .filter((k) => s[k].data === null && s[k].error !== null)
     .map((k) => `${{ dispatch: '派工', quota: '額度', automations: '排程', memory: '記憶' }[k]}讀取失敗`)
@@ -524,7 +514,6 @@ export function buildView(s: Snapshot, now: number): ViewModel {
     quota,
     schedule: scheduleView(automations, now),
     loading: Object.values(s).some((x) => x.data === null && x.error === null),
-    notices,
-    attention: [...attention, ...platform.filter((p) => p.quiet).map((p): Attention => ({ tone: 'warning', text: `${p.who} 回覆了你` }))]
+    notices
   }
 }
