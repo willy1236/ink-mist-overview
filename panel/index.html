@@ -411,13 +411,27 @@
     if (node) { flash(node); void go(actions[Number(node.dataset.a)]) }
   })
 
+  // A fresh worker answers section by section. Until every section is in, the last whole view stays on screen (its
+  // freshness says how old it is), or, when there is none, only the loading line: nothing builds up piece by piece.
+  const CACHE = 'xy-view'
+  let last = null
+  try { last = JSON.parse(localStorage.getItem(CACHE)) } catch (e) {}
+  function receive(v) {
+    if (!v.loading) {
+      last = v
+      try { localStorage.setItem(CACHE, JSON.stringify(v)) } catch (e) {}
+      return render(v)
+    }
+    render(last ?? { ...v, counts: { wait: 0, bad: 0, run: 0 }, platform: [], lines: [], memory: [], quota: null, schedule: { stops: [], more: null }, notices: [] })
+  }
+
   $('refresh').addEventListener('click', () => {
-    orca.plugin.request('view.refresh').then(render, (e) => toast(`重新整理失敗：${e.message || e}`))
+    orca.plugin.request('view.refresh').then(receive, (e) => toast(`重新整理失敗：${e.message || e}`))
   })
 
   legend()
-  orca.plugin.on('view.changed', render)
-  const pull = () => orca.plugin.request('view.get').then(render, (e) => toast(`讀取失敗：${e.message || e}`))
+  orca.plugin.on('view.changed', receive)
+  const pull = () => orca.plugin.request('view.get').then(receive, (e) => toast(`讀取失敗：${e.message || e}`))
   void pull()
   // Elapsed times are worded by the worker, so ask again now and then.
   setInterval(pull, 30000)
