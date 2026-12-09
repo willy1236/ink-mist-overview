@@ -54,3 +54,27 @@ test('a workspace and a file open through the host', async () => {
   assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws', path: 'MEMORY.md' }])
   await worker.deactivate()
 })
+
+test('an agent changing state reloads the dispatch map within seconds, once per burst', async () => {
+  const env = fakeEnv()
+  const host = mockHost({ results: { 'statusBar.update': { ok: true } } })
+  const worker = await mountWorker({ default: (orca) => activateWith(orca, env) }, { host })
+  const reads = () => env.calls.filter((c) => c.startsWith('orca worktree ps')).length
+  for (let i = 0; i < 100 && worker.posts.filter((p) => p.event === 'view.changed').length < 8; i++) await new Promise((r) => setTimeout(r, 10))
+  await new Promise((r) => setTimeout(r, 50))
+  const before = reads()
+  const change = { workspaceId: 'ws', paneKey: 'p', state: 'done' as const, receivedAt: Date.now() }
+  await worker.emit('agent.status.changed', change)
+  await worker.emit('agent.status.changed', { ...change, state: 'working' })
+  assert.equal(reads(), before, 'nothing reloads before the burst settles')
+  await new Promise((r) => setTimeout(r, 2_300))
+  assert.ok(reads() > before, 'the burst reloads the map')
+  const after = reads()
+  await new Promise((r) => setTimeout(r, 200))
+  assert.equal(reads(), after, 'one reload for the burst')
+  // Opening a workspace reads its reply, which no agent change reports.
+  await worker.emit('workspace.changed', { context: { workspaceId: 'ws', branch: 'main', displayName: 'main', terminals: [] } })
+  await new Promise((r) => setTimeout(r, 2_300))
+  assert.ok(reads() > after, 'switching workspace reloads the map')
+  await worker.deactivate()
+})

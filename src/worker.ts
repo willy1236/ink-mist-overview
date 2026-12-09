@@ -8,6 +8,8 @@ import { buildView } from './view'
 import './protocol'
 
 const TICK_MS = 15_000
+/** Changes come in bursts (an agent finishing, its worker starting, a workspace opened); one reload covers what arrives within this. */
+const STATUS_SETTLE_MS = 2_000
 const STATUS_ITEM = 'summary'
 
 let stop: (() => void) | null = null
@@ -60,8 +62,40 @@ export function activateWith(orca: OrcaWorkerApi, env: Env): () => void {
     return '已重新整理'
   })
 
+  // A conversation or worker changing state shows within seconds, not at the next two-minute reload.
+  let settle: ReturnType<typeof setTimeout> | null = null
+  let reloading = false
+  let again = false
+  const reloadDispatch = async (): Promise<void> => {
+    if (reloading) {
+      again = true
+      return
+    }
+    reloading = true
+    try {
+      do {
+        again = false
+        await overview.refresh(['dispatch'])
+      } while (again)
+    } finally {
+      reloading = false
+    }
+  }
+  const soon = (): void => {
+    settle ??= setTimeout(() => {
+      settle = null
+      void reloadDispatch()
+    }, STATUS_SETTLE_MS)
+  }
+  // Opening a workspace is how a reply gets read; Orca clears its unread mark but reports no agent change for it.
+  const subs = [orca.events.on('agent.status.changed', soon), orca.events.on('workspace.changed', soon)]
+
   void overview.tick()
   const timer = setInterval(() => void overview.tick(), TICK_MS)
   timer.unref?.()
-  return () => clearInterval(timer)
+  return () => {
+    clearInterval(timer)
+    if (settle) clearTimeout(settle)
+    for (const sub of subs) sub.dispose()
+  }
 }

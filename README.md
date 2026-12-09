@@ -32,7 +32,7 @@ orca plugin shot local.ink-mist-overview --width 380 --out shots/panel.png   # s
 
 ## 權限
 
-`execution: trusted-worker`：worker 是 Orca 主機上的獨立 Node 行程，擁有使用者帳號對這台機器的權限，所以 `dev load` 需要 `--approve`。Capability 只要 `workspace:write` 與 `settings:own`：前者用在點擊導覽（`terminal.focus`、`workspace.open`、`editor.open`），後者用來讀 `sharedMemoryRoot`。實際做的事：
+`execution: trusted-worker`：worker 是 Orca 主機上的獨立 Node 行程，擁有使用者帳號對這台機器的權限，所以 `dev load` 需要 `--approve`。Capability 只要 `workspace:write`、`settings:own`、`agent:read` 與 `workspace:read`：第一個用在點擊導覽（`terminal.focus`、`workspace.open`、`editor.open`），第二個用來讀 `sharedMemoryRoot`，後兩個用來收 `agent.status.changed` 與 `workspace.changed`。實際做的事：
 
 | 動作 | 對象 |
 |---|---|
@@ -73,7 +73,7 @@ src/worker.ts     接線：view.get、view.refresh、nav.open、狀態列、comm
 test/fixtures/    各 CLI 的輸出範例（皆為虛構資料）
 ```
 
-刷新：每 15 秒檢查一次，區塊超過 2 分鐘（額度 5 分鐘）就重讀；gh 的 PR 狀態開啟中快取 5 分鐘，已合併或關閉的不再查。畫面沒變時不重畫，重畫時鍵盤焦點會留在原位置。
+刷新：每 15 秒檢查一次，區塊超過 2 分鐘（額度 5 分鐘）就重讀；任何 agent 狀態改變（`agent.status.changed`）或切換工作區（`workspace.changed`，打開對話後未讀回覆才會消掉）時，等 2 秒收齊同一波變化後重讀派工區；gh 的 PR 狀態開啟中快取 5 分鐘，已合併或關閉的不再查。畫面沒變時不重畫，重畫時鍵盤焦點會留在原位置。
 
 ## 開發
 
