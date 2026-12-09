@@ -1,0 +1,55 @@
+{
+  "id": "x",
+  "ok": true,
+  "result": {
+    "workers": [
+      {
+        "dispatchId": "ctx_ws_live",
+        "taskId": "t1",
+        "state": "ready",
+        "outcome": "in_progress",
+        "liveness": "live",
+        "agent": "codex/gpt-x",
+        "terminal": "term_child",
+        "terminalState": "retained",
+        "workspace": "repo-a::C:/work/a/child",
+        "host": "local"
+      },
+      {
+        "dispatchId": "ctx_ws_abandoned",
+        "taskId": "t4",
+        "state": "abandoned",
+        "outcome": "failed",
+        "liveness": "unverifiable",
+        "terminal": "term_child",
+        "terminalState": "retained",
+        "workspace": "repo-a::C:/work/a/child",
+        "host": "local"
+      },
+      {
+        "dispatchId": "ctx_ws_old",
+        "taskId": "t2",
+        "state": "succeeded",
+        "liveness": "exited",
+        "agent": "claude/x",
+        "terminal": "term_gone",
+        "terminalState": "released",
+        "workspace": "repo-a::C:/work/a",
+        "host": "local"
+      },
+      {
+        "dispatchId": "ctx_000000000001",
+        "taskId": "t3",
+        "state": "succeeded",
+        "liveness": "exited",
+        "agent": "claude/x",
+        "terminal": "term_b",
+        "terminalState": "released",
+        "workspace": "repo-b::C:/work/b",
+        "host": "local"
+      }
+    ],
+    "nextCursor": null,
+    "warnings": []
+  }
+}

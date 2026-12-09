@@ -1,0 +1,84 @@
+{
+  "id": "0000000e-0000-4000-8000-00000000000e",
+  "ok": true,
+  "result": {
+    "bots": [
+      {
+        "id": "00000003-0000-4000-8000-000000000003",
+        "name": "bot-a",
+        "agent": "claude",
+        "paused": false,
+        "linked": [],
+        "specialty": "specialty 1",
+        "chats": {
+          "count": 46,
+          "home": true
+        }
+      },
+      {
+        "id": "0000000f-0000-4000-8000-00000000000f",
+        "name": "GPT",
+        "agent": "codex",
+        "paused": true,
+        "linked": [],
+        "specialty": "specialty 2",
+        "chats": {
+          "count": 1,
+          "home": true
+        }
+      },
+      {
+        "id": "00000010-0000-4000-8000-000000000010",
+        "name": "Gemini",
+        "agent": "antigravity",
+        "paused": true,
+        "linked": [],
+        "specialty": "specialty 3",
+        "chats": {
+          "count": 1,
+          "home": true
+        }
+      },
+      {
+        "id": "00000011-0000-4000-8000-000000000011",
+        "name": "Claude",
+        "agent": "claude",
+        "paused": true,
+        "linked": [],
+        "specialty": "specialty 4",
+        "chats": {
+          "count": 1,
+          "home": true
+        }
+      },
+      {
+        "id": "00000012-0000-4000-8000-000000000012",
+        "name": "bot-b",
+        "agent": "claude",
+        "paused": false,
+        "linked": [],
+        "specialty": "specialty 5",
+        "chats": {
+          "count": 2,
+          "home": true
+        }
+      },
+      {
+        "id": "00000013-0000-4000-8000-000000000013",
+        "name": "bot-c",
+        "agent": "claude",
+        "paused": false,
+        "specialty": "specialty 6",
+        "linked": [],
+        "server": {
+          "name": "server-1",
+          "on": "server-1"
+        }
+      }
+    ],
+    "unreachable": []
+  },
+  "_meta": {
+    "runtimeId": "00000005-0000-4000-8000-000000000005"
+  }
+}

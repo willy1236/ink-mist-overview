@@ -1,0 +1,29 @@
+{
+  "id": "x",
+  "ok": true,
+  "result": {
+    "bot": "bot-a",
+    "chats": [
+      {
+        "id": "chat-bot-a-1",
+        "title": "chat 0",
+        "lastActivityAt": 1,
+        "lastAsked": null,
+        "lastSaid": null,
+        "home": true,
+        "self": false,
+        "closed": false
+      },
+      {
+        "id": "chat-bot-a-2",
+        "title": "chat 1",
+        "lastActivityAt": 1,
+        "lastAsked": null,
+        "lastSaid": null,
+        "home": false,
+        "self": false,
+        "closed": false
+      }
+    ]
+  }
+}

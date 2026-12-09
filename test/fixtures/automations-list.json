@@ -1,0 +1,54 @@
+{
+  "id": "00000001-0000-4000-8000-000000000001",
+  "ok": true,
+  "result": {
+    "automations": [
+      {
+        "id": "00000002-0000-4000-8000-000000000002",
+        "name": "每週記憶整理",
+        "prompt": "prompt 1",
+        "precheck": null,
+        "agentId": "claude",
+        "runContext": null,
+        "sourceContext": null,
+        "bot": {
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "runsIn": "new",
+          "resultsTo": "chat"
+        },
+        "timezoneExplicit": true,
+        "projectId": "",
+        "executionTargetType": "local",
+        "executionTargetId": "local",
+        "schedulerOwner": "local_host_service",
+        "workspaceMode": "existing",
+        "workspaceId": "folder:00000004-0000-4000-8000-000000000004",
+        "baseBranch": null,
+        "reuseSession": false,
+        "timezone": "Asia/Taipei",
+        "rrule": "FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0",
+        "dtstart": 1796610721860,
+        "enabled": true,
+        "nextRunAt": 1797210000000,
+        "missedRunPolicy": "run_once_within_grace",
+        "missedRunGraceMinutes": 720,
+        "createdAt": 1796610721937,
+        "updatedAt": 1796610721937,
+        "launchSetup": {}
+      }
+    ],
+    "items": [
+      {
+        "automationId": "00000002-0000-4000-8000-000000000002",
+        "selector": {
+          "kind": "self"
+        },
+        "usageSummary": null
+      }
+    ],
+    "orphanCount": 0
+  },
+  "_meta": {
+    "runtimeId": "00000005-0000-4000-8000-000000000005"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "claude": [
+    {
+      "account": {
+        "email": "user1@example.com",
+        "id": "0000002b-0000-4000-8000-00000000002b",
+        "home": "C:\\Users\\user\\.agent-home",
+        "plan": "claude_pro",
+        "current": true
+      },
+      "five_hour": {
+        "used_percent": 45,
+        "resets_at": "2026-12-09T10:50:00.352412+00:00"
+      },
+      "weekly": {
+        "used_percent": 35,
+        "resets_at": "2026-12-14T13:00:00.352434+00:00"
+      },
+      "as_of": "2026-12-09T06:37:36.640949+00:00",
+      "source": "anthropic oauth usage API",
+      "ok": true
+    },
+    {
+      "account": {
+        "email": "user2@example.com",
+        "id": "0000002c-0000-4000-8000-00000000002c",
+        "home": "C:\\Users\\user\\.agent-home",
+        "plan": "claude_pro",
+        "current": false
+      },
+      "five_hour": {
+        "used_percent": 13,
+        "resets_at": "2026-12-09T09:10:00.486490+00:00"
+      },
+      "weekly": {
+        "used_percent": 60,
+        "resets_at": "2026-12-12T12:00:00.486515+00:00"
+      },
+      "as_of": "2026-12-09T06:37:36.640949+00:00",
+      "source": "anthropic oauth usage API",
+      "ok": true
+    },
+    {
+      "account": {
+        "email": "user3@example.com",
+        "id": null,
+        "home": "C:\\Users\\user\\.agent-home",
+        "verified": false,
+        "current": false
+      },
+      "error": "HTTPError: HTTP Error 401: Unauthorized"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "result": {
+    "dispatchId": "ctx_x",
+    "taskId": "task_1",
+    "runId": "run_1",
+    "state": "ready",
+    "stage": "input_accepted",
+    "liveness": "live",
+    "activity": "working",
+    "lastActivity": "just now",
+    "terminal": "term_x",
+    "terminalState": "retained",
+    "workspace": "repo-a::C:/work/a",
+    "waitingOnHuman": "permission prompt (via hook)"
+  }
+}

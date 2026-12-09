@@ -1,0 +1,423 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  /* Neutrals come from Orca (--orca-*). Surfaces that must stay visible are mixed from the foreground,
+     because --orca-muted is nearly the page colour in Orca's dark theme. Status and line colours are ours. */
+  :root {
+    --bg: var(--orca-background, #f7f7f8); --fg: var(--orca-foreground, #17181c);
+    --muted-fg: var(--orca-muted-foreground, #61646f); --border: var(--orca-border, #dcdde3); --ring: var(--orca-ring, #2f6fdb);
+    --surface: color-mix(in srgb, var(--fg) 6%, transparent); --surface-hi: color-mix(in srgb, var(--fg) 10%, transparent);
+    --track: color-mix(in srgb, var(--fg) 10%, transparent);
+    --run: #2f6fdb; --wait: #8f5a00; --wait-fill: #b87800; --bad: #c9302c; --ok: #1f8a4c;
+    /* Line colours stay clear of the status hues (red, orange, amber, green, the run blue). */
+    --l1: #0f7f76; --l2: #6a55b8; --l3: #96508e; --l4: #4f6c8a;
+    --neutral-line: color-mix(in srgb, var(--muted-fg) 70%, transparent);
+  }
+  html.dark {
+    --bg: var(--orca-background, #0b0c10); --fg: var(--orca-foreground, #e8e9ee);
+    --muted-fg: var(--orca-muted-foreground, #8e93a0); --border: var(--orca-border, #2a2d36);
+    --run: #7fa8ff; --wait: #f1b640; --wait-fill: #f1b640; --bad: #f27166; --ok: #5fd08a;
+    --l1: #4fb8ad; --l2: #a294e0; --l3: #c98cc2; --l4: #8aa4c2;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 0 14px 24px; background: var(--bg); color: var(--fg); font: 13px/1.35 -apple-system, 'Segoe UI', 'Microsoft JhengHei UI', system-ui, sans-serif; }
+  ::selection { background: color-mix(in srgb, var(--ring) 35%, transparent); }
+  .num { font-variant-numeric: tabular-nums; }
+  .dim { color: var(--muted-fg); }
+  .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; border-radius: 5px; }
+
+  /* Sticky top: freshness, legend, refresh, and the three counters stay in reach while the map scrolls. */
+  .top { position: sticky; top: 0; z-index: 3; background: var(--bg); padding-top: 10px; padding-bottom: 12px; }
+  header { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+  header .fresh { font-size: 11px; color: var(--muted-fg); margin-left: auto; margin-right: 2px; }
+  header .fresh.stale { color: var(--bad); }
+  .icon { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--muted-fg); }
+  .icon:hover, .icon[aria-expanded=true], .icon[aria-pressed=true] { background: var(--surface); color: var(--fg); }
+  .icon svg { width: 15px; height: 15px; }
+
+  /* Narrower than the three counters need: the freshness text goes (the refresh button stays) and the tiles tighten. */
+  @media (max-width: 190px) {
+    header .fresh { display: none; }
+    header { justify-content: flex-end; }
+    .tile { padding: 5px 6px 6px; }
+    .tile b { font-size: 18px; }
+    .tile span { font-size: 10px; }
+  }
+  .status { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tile { border-radius: 8px; padding: 6px 10px 7px; background: var(--surface); }
+  .tile:hover { background: var(--surface-hi); }
+  .tile b { display: block; font-size: 22px; font-weight: 700; line-height: 1.15; }
+  .tile span { font-size: 11px; color: var(--muted-fg); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile.bad b { color: var(--bad); } .tile.wait b { color: var(--wait); } .tile.run b { color: var(--run); }
+  .tile.zero b { color: var(--muted-fg); font-weight: 500; }
+
+  .legend { position: absolute; right: 0; top: 40px; width: 230px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border);
+            box-shadow: 0 8px 24px rgb(0 0 0 / .25); font-size: 11px; display: grid; grid-template-columns: 22px 1fr; gap: 6px 6px; align-items: center; z-index: 5; }
+  .legend[hidden] { display: none; }
+  .legend p { grid-column: 1 / -1; margin: 4px 0 0; color: var(--muted-fg); }
+
+  /* Platform: what is waiting on the person, lifted out of the map so bot order never buries it. */
+  .platform { margin: 2px 0 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .platform button { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; border-radius: 7px; background: color-mix(in srgb, var(--wait-fill) 10%, transparent); }
+  .platform button:hover { background: color-mix(in srgb, var(--wait-fill) 18%, transparent); }
+  .platform .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--wait-fill); flex: none; }
+  .platform .who { flex: none; max-width: 38%; font-size: 11px; color: var(--muted-fg); }
+  .platform .age { margin-left: auto; font-size: 11px; color: var(--wait); font-weight: 600; flex: none; padding-left: 6px; }
+
+  /* The route map: rows of fixed height, one SVG behind them draws the lines. */
+  .map { position: relative; }
+  .map svg.lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  .row { position: relative; height: 26px; display: flex; align-items: center; gap: 6px; }
+  .row.bot { height: 32px; }
+  .row.gap { height: 14px; }
+  .row .node { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; border-radius: 5px; padding: 2px 4px; margin-left: -4px; }
+  .row .node:hover { background: var(--surface); }
+  .row.bot .node { font-weight: 700; font-size: 14px; }
+  .row.bot .node .t { flex: 0 1 auto; }
+  .tag { flex: none; white-space: nowrap; font-size: 11px; }
+  .who { flex: none; max-width: 45%; }
+  .badge { font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted-fg); flex: 0 4 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .time { font-size: 11px; color: var(--muted-fg); flex: none; min-width: 34px; text-align: right; }
+  .row .time.wait { color: var(--wait); font-weight: 600; }
+  .pr { font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); flex: none; }
+  .pr:hover { border-color: var(--fg); }
+  .pr.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
+  .state-wait { color: var(--wait); font-weight: 600; } .state-bad { color: var(--bad); font-weight: 600; }
+  .row.done .node .t { color: var(--muted-fg); }
+  .flash { animation: flash 1.2s ease-out; border-radius: 5px; }
+  @keyframes flash { from { background: color-mix(in srgb, var(--ring) 30%, transparent); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .flash { animation: none; background: color-mix(in srgb, var(--ring) 18%, transparent); } }
+
+  .row.divider { height: 30px; align-items: flex-end; padding-bottom: 4px; font-size: 11px; color: var(--muted-fg); gap: 8px; }
+  .row.divider:after { content: ""; flex: 1; height: 1px; background: var(--border); margin-bottom: 7px; }
+
+  section.q { margin-top: 18px; }
+  .label { font-size: 11px; color: var(--muted-fg); margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; white-space: nowrap; }
+
+  /* Memory: recent changes, so a wrong or unexpected memory is caught early. */
+  .mem { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .mrow { display: flex; align-items: flex-start; gap: 7px; min-height: 26px; border-radius: 5px; padding: 4px 4px; margin-left: -4px; }
+  .mrow:hover { background: var(--surface); }
+  .mrow .op { width: 10px; flex: none; text-align: center; font-weight: 700; color: var(--muted-fg); }
+  .mrow .op.add { color: var(--fg); }
+  .mrow .body { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .mrow .txt { text-align: left; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; }
+  .mrow .meta { display: flex; gap: 6px; align-items: center; min-width: 0; font-size: 11px; color: var(--muted-fg); }
+  .mrow .op { line-height: 1.4; }
+  .mrow.del .txt { color: var(--muted-fg); text-decoration: line-through; }
+  .mrow .src { min-width: 0; }
+  .guess { flex: none; font-size: 11px; padding: 0 4px; border-radius: 4px; border: 1px dashed var(--muted-fg); color: var(--muted-fg); }
+  .mfile { display: flex; align-items: center; gap: 7px; min-height: 26px; width: 100%; border-radius: 5px; padding: 2px 4px; margin-left: -4px; }
+  .mfile { font-size: 11px; color: var(--muted-fg); min-height: 22px; }
+  .mfile > span:first-child { flex: 0 0 auto; max-width: 55%; font-weight: 600; }
+  .mfile:hover { background: var(--surface); }
+  .mfile .ops { margin-left: auto; flex: none; font-size: 11px; color: var(--muted-fg); padding-left: 6px; }
+  .mfile .ops b { color: var(--fg); font-weight: 600; }
+  .mrow.more { align-items: center; font-size: 11px; }
+  .diff { margin: 0 0 8px 5px; border-left: 2px solid var(--border); padding-left: 8px; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .diff .mrow { min-height: 22px; font-size: 12px; }
+  section.q { container-type: inline-size; }
+  .quota { display: grid; gap: 10px; }
+  .qline { display: grid; grid-template-columns: 50px 1fr 1fr; gap: 6px 14px; align-items: start; }
+  .quota.three .qline { grid-template-columns: 50px 1fr 1fr 1fr; }
+  /* Too narrow for the name beside its gauges: the name takes a row, the gauges fill the rows below at whatever count fits. */
+  @container (max-width: 300px) {
+    .qline, .quota.three .qline { grid-template-columns: repeat(auto-fit, minmax(min(84px, 100%), 1fr)); }
+    .qline .agent { grid-column: 1 / -1; display: flex; gap: 6px; align-items: baseline; }
+    .qline .agent small { display: inline; min-width: 0; flex: 0 1 auto; }
+    .qline .qerr { grid-column: 1 / -1; }
+  }
+  .win { display: grid; gap: 3px; }
+  .win .head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--muted-fg); }
+  .qline .gap { min-height: 1px; }
+  @container (max-width: 300px) { .qline .gap { display: none; } }
+  .win .head span { white-space: nowrap; }
+  .win .head b { font-size: 13px; font-weight: 500; color: var(--muted-fg); }
+  .win.hot .head b { font-weight: 700; color: var(--fg); } .win.bad .head b { font-weight: 700; color: var(--bad); }
+  .bar { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--muted-fg) 70%, transparent); }
+  .win.hot .bar i { background: var(--fg); } .win.bad .bar i { background: var(--bad); }
+  .win .reset { font-size: 11px; text-align: right; color: var(--muted-fg); white-space: nowrap; }
+  .win.bad .reset { color: var(--bad); }
+  .agent { font-size: 13px; padding-bottom: 2px; min-width: 0; line-height: 1.2; }
+  .agent small { display: block; font-size: 11px; color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qerr { grid-column: 2 / -1; font-size: 11px; color: var(--bad); padding-bottom: 2px; }
+
+  .sched { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .sched .srow { overflow: hidden; min-width: 0; display: flex; align-items: center; gap: 8px; height: 24px; border-radius: 5px; padding: 0 4px; margin-left: -4px; font-size: 11px; }
+  .srow:focus-visible { outline: 2px solid var(--ring); }
+  .sched .dot { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted-fg); flex: none; }
+  .sched .bad .dot { border-color: var(--bad); background: var(--bad); }
+  .sched b { font-size: 13px; font-weight: 600; min-width: 74px; }
+  .sched .bad b, .sched .bad .why { color: var(--bad); }
+  .sched .why { margin-left: auto; flex: none; }
+
+  .toast { position: fixed; left: 14px; right: 14px; bottom: 12px; padding: 7px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-size: 12px; color: var(--bad); z-index: 9; }
+  .notice { font-size: 11px; color: var(--bad); margin: 0 0 8px; }
+  .loading { color: var(--muted-fg); font-size: 12px; padding: 8px 0; }
+  .line { position: relative; }
+  .line svg.lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="top">
+  <header>
+    <span class="fresh num" id="fresh" title="資料更新時間"></span>
+    <button class="icon" id="split-btn" aria-pressed="false" title="工作區分開列" aria-label="工作區分開列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"/><path d="M4 10h16"/><path d="M4 19h10"/><path d="M4 14.5h16" stroke-dasharray="2 3"/></svg></button>
+    <button class="icon" id="legend-btn" aria-expanded="false" aria-controls="legend" title="圖例" aria-label="圖例"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2v.1"/></svg></button>
+    <button class="icon" id="refresh" title="重新整理" aria-label="重新整理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg></button>
+  </header>
+  <div class="status" id="status"></div>
+  <div class="legend" id="legend" hidden></div>
+</div>
+<div id="notices"></div>
+<div class="platform" id="platform"></div>
+<div class="map" id="map"><div class="loading">載入中…</div></div>
+<section class="q" id="mem"></section>
+<section class="q" id="quota"></section>
+<section class="q" id="sched"></section>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+  // The worker decides everything on screen (src/view.ts); this only turns its view into HTML and sends clicks back.
+  // Every string that came from outside (names, titles, file paths, subjects) goes through esc().
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const $ = (id) => document.getElementById(id)
+  const X = { trunk: 9, lamp: 30, l0: 26, l1: 22, l2: 44 }
+
+  // Glyphs shared by the map and the legend, so the legend can never drift from what the map draws.
+  const G = {
+    terminus: (x, y, c, unread) => `<circle cx="${x}" cy="${y}" r="6.5" fill="${unread ? 'var(--wait-fill)' : 'var(--bg)'}" stroke="${c}" stroke-width="3"/>`,
+    workspace: (x, y, c, unread) => `<rect x="${x - 6.5}" y="${y - 6.5}" width="13" height="13" rx="3" fill="${unread ? 'var(--wait-fill)' : 'var(--bg)'}" stroke="${c}" stroke-width="3"/>`,
+    wait: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--wait-fill)"/>`,
+    station: (x, y, c) => `<rect x="${x - 1.5}" y="${y - 1.75}" width="9" height="3.5" rx="1.75" fill="${c}"/>`,
+    waiting: (x, y) => `<circle cx="${x}" cy="${y}" r="6" fill="var(--wait-fill)" stroke="var(--bg)" stroke-width="2"/>`,
+    run: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--run)"/>`,
+    bad: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--bad)"/>`,
+    stuck: (x, y) => `<circle cx="${x}" cy="${y}" r="3.75" fill="var(--bg)" stroke="var(--bad)" stroke-width="2"/>`,
+    done: (x, y) => `<circle cx="${x}" cy="${y}" r="2.5" fill="var(--muted-fg)"/>`,
+    transfer: (x, y, c) => `<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" rx="1.5" fill="${c}" transform="rotate(45 ${x} ${y})"/>`
+  }
+  const shape = (s) => s.type === 'path'
+    ? `<path d="${s.d}" fill="none" stroke="${s.stroke}" stroke-width="${s.width}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}${s.round ? ' stroke-linecap="round"' : ''}/>`
+    : G[s.glyph](s.x, s.y, s.color, s.unread)
+
+  let view = null
+  let actions = []
+  const act = (a) => (a ? (actions.push(a), `data-go data-a="${actions.length - 1}"`) : '')
+
+  // Viewer preference: workspaces mixed into the map by activity, or listed after the bots.
+  let split = false
+  try { split = localStorage.getItem('xy-split') === '1' } catch (e) {}
+  let memAll = false
+
+  const colorOf = (c) => (c === null || c === 'var(--neutral-line)' ? 'var(--muted-fg)' : c)
+
+  function platformHtml(v) {
+    return v.platform.map((p) => `<button data-state="wait" title="${esc(p.tooltip)}" ${act(p.action)}><span class="dot"></span><span class="t who" style="color:${colorOf(p.color)}">${esc(p.who)}</span><span class="t${p.quiet ? ' dim' : ''}">${esc(p.title)}</span><span class="age num">${esc(p.age)}</span></button>`).join('')
+  }
+
+  function rowHtml(r) {
+    if (r.kind === 'start') {
+      return `<div class="row bot" style="padding-left:${X.l0}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t">${esc(r.name)}</span>${r.badge ? `<span class="badge" title="${esc(r.badge)}">${esc(r.badge)}</span>` : ''}${r.failed ? '<span class="state-bad tag">讀取失敗</span>' : ''}</button>${r.unreadAge ? `<span class="time num wait" title="回覆了你，還沒讀">${esc(r.unreadAge)}</span>` : ''}</div>`
+    }
+    if (r.kind === 'item') {
+      return `<div class="row" style="padding-left:${X.l1}px"><button class="node" title="${esc(r.tooltip)}" ${act(r.action)}><span class="t">${esc(r.title)}</span></button>${r.age ? `<span class="time num wait" title="等你 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`
+    }
+    if (r.kind === 'worker') {
+      const st = r.stateText ? `<span class="${r.stateTone === 'wait' ? 'state-wait' : 'state-bad'} tag">${esc(r.stateText)}</span>` : ''
+      const pr = r.pr ? (r.pr.action ? `<button class="pr tag ${r.pr.tone === 'bad' ? 'bad' : ''}" title="在 GitHub 開啟" ${act(r.pr.action)}>${esc(r.pr.label)}</button>` : `<span class="pr tag ${r.pr.tone === 'bad' ? 'bad' : ''}">${esc(r.pr.label)}</span>`) : ''
+      return `<div class="row ${r.done ? 'done' : ''}" ${r.tag ? `data-state="${r.tag}"` : ''} style="padding-left:${X.l2}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t dim">${esc(r.label)}</span>${st}</button>${pr}<span class="time num ${r.waiting ? 'wait' : ''}">${esc(r.age)}</span></div>`
+    }
+    return `<div class="row" style="padding-left:${X.l2}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t who" style="color:${r.color}">${esc(r.to)}</span><span class="t dim">${esc(r.what)} · ${esc(r.subject)}</span></button>${r.age ? `<span class="time num" title="等對方回覆 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`
+  }
+
+  const lineHtml = (l) => `<div class="line"><svg class="lines" width="100%" height="${l.height}" aria-hidden="true">${l.shapes.map(shape).join('')}</svg>${l.rows.map(rowHtml).join('')}</div>`
+
+  function mapHtml(v) {
+    const bots = v.lines.filter((l) => l.kind === 'bot')
+    const spaces = v.lines.filter((l) => l.kind === 'workspace')
+    const parts = []
+    const order = split ? [...bots, ...spaces] : v.lines
+    order.forEach((l, i) => {
+      if (split && l.kind === 'workspace' && (i === 0 || order[i - 1].kind === 'bot')) parts.push('<div class="row divider"><span>工作區</span></div>')
+      else if (i > 0) parts.push('<div class="row gap"></div>')
+      parts.push(lineHtml(l))
+    })
+    return parts.join('')
+  }
+
+  const OP = { '+': '新增', '~': '修改', '−': '刪除' }
+  const memRow = (m, action) => `<div class="mrow ${m.op === '−' ? 'del' : ''}">
+      <span class="op ${m.op === '+' ? 'add' : ''}" aria-label="${OP[m.op]}">${m.op}</span>
+      <span class="body">${action ? `<button class="txt" title="${esc(m.title)}" ${act(action)}>${esc(m.text)}</button>` : `<span class="txt" title="${esc(m.title)}">${esc(m.text)}</span>`}
+        <span class="meta">${m.guess ? '<span class="guess" title="這條是 agent 推測的，不是你說的">推測</span>' : ''}<span class="num">${esc(m.age)}</span></span></span></div>`
+  // Recent changes, grouped by file and always open. Caps keep the map and quota in place; overflow opens on request.
+  const FILES_SHOWN = 4, LINES_SHOWN = 3
+  function memHtml(v) {
+    if (!v.memory.length) return ''
+    const shownFiles = memAll ? v.memory : v.memory.slice(0, FILES_SHOWN)
+    return `<div class="label">記憶<span>最近 24 小時的改動</span></div><div class="mem">${shownFiles.map((f) => {
+      const ops = ['+', '~', '−'].map((o) => [o, f.entries.filter((m) => m.op === o).length]).filter(([, n]) => n).map(([o, n]) => `<b>${o}</b>${n}`).join(' ')
+      const lines = memAll ? f.entries : f.entries.slice(0, LINES_SHOWN)
+      const head = `<span class="t" style="color:${colorOf(f.color)}">${esc(f.source)}</span>${f.file ? `<span class="t dim">${esc(f.file)}</span>` : ''}<span class="ops num">${ops}</span>`
+      return `${f.action ? `<button class="mfile" title="開啟 ${esc(f.title)}" ${act(f.action)}>${head}</button>` : `<div class="mfile" title="${esc(f.title)}">${head}</div>`}
+        <div class="diff">${lines.map((m) => memRow(m, f.action)).join('')}${f.entries.length > lines.length ? `<button class="mrow more" data-more><span class="op"></span><span class="dim">還有 ${f.entries.length - lines.length} 條</span></button>` : ''}</div>`
+    }).join('')}${v.memory.length > shownFiles.length ? `<button class="mrow more" data-more><span class="dim">還有 ${v.memory.length - shownFiles.length} 個檔有改動</span></button>` : ''}</div>`
+  }
+
+  function quotaHtml(q) {
+    if (!q) return ''
+    const cell = (c) => c
+      ? `<div class="win ${c.tone || ''}" title="${esc(c.title)}"><div class="head"><span>${esc(c.label)}</span><b class="num">${c.percent}</b></div><div class="bar"><i style="width:${Math.min(c.percent, 100)}%"></i></div>${c.tone && c.reset ? `<div class="reset num">${esc(c.reset)} 後</div>` : ''}</div>`
+      : '<div class="gap"></div>'
+    const line = (l) => {
+      const name = `<span class="agent" title="${esc(l.title)}">${esc(l.agent)}${l.account ? `<small>${esc(l.account)}</small>` : ''}</span>`
+      return `<div class="qline">${name}${l.error ? '<span class="qerr">讀取失敗</span>' : l.cells.map(cell).join('')}</div>`
+    }
+    return `<div class="label">額度</div><div class="quota ${q.columns.length === 3 ? 'three' : ''}">${q.lines.map(line).join('')}</div>`
+  }
+
+  function schedHtml(s) {
+    if (!s.stops.length) return ''
+    return `<div class="label">排程</div><div class="sched">${s.stops.map((x) => `<div class="srow ${x.bad ? 'bad' : ''}" ${x.bad ? 'data-state="bad" tabindex="-1"' : ''} title="${esc(x.title)}"><span class="dot"></span><b class="num">${esc(x.when)}</b><span class="t dim">${esc(x.name)}</span>${x.bad ? '<span class="why">上次失敗</span>' : ''}</div>`).join('')}${s.more ? `<div class="srow" title="${esc(s.more.title)}"><span class="dot" style="opacity:0"></span><span class="dim">還有 ${s.more.count} 個排程</span></div>` : ''}</div>`
+  }
+
+  function fresh(at) {
+    const minutes = at === null ? null : Math.max(0, Math.floor((Date.now() - at) / 60000))
+    const el = $('fresh')
+    el.textContent = minutes === null ? '' : minutes === 0 ? '剛剛' : `${minutes} 分前`
+    el.classList.toggle('stale', minutes !== null && minutes >= 5)
+  }
+
+  const COUNTS = [['wait', '等你'], ['bad', '異常'], ['run', '執行中']]
+  let cursor = {}
+  let drawn = ''
+
+  // A redraw replaces every button, so a keyboard user's place is found again by its position in its block.
+  const FOCUS_BLOCKS = ['status', 'platform', 'map', 'mem']
+  function focusSpot() {
+    const block = FOCUS_BLOCKS.find((id) => $(id).contains(document.activeElement))
+    return block ? [block, [...$(block).querySelectorAll('button')].indexOf(document.activeElement)] : null
+  }
+  function render(v) {
+    // The worker repeats itself every half minute; an unchanged view needs no redraw, only the clock.
+    fresh(v.updatedAt)
+    const key = JSON.stringify([v, split, memAll])
+    if (key === drawn) return
+    drawn = key
+    const spot = focusSpot()
+    view = v
+    actions = []
+    cursor = {}
+    $('notices').innerHTML = v.notices.map((n) => `<div class="notice">${esc(n)}</div>`).join('')
+    $('status').innerHTML = COUNTS.map(([k, l]) => `<button class="tile ${k} ${v.counts[k] ? '' : 'zero'}" data-jump="${k}" aria-label="${l} ${v.counts[k]}，跳到下一個"><b class="num">${v.counts[k]}</b><span>${l}</span></button>`).join('')
+    $('platform').hidden = !v.platform.length
+    $('platform').innerHTML = platformHtml(v)
+    $('map').innerHTML = v.loading && !v.lines.length ? '<div class="loading">載入中…</div>' : mapHtml(v)
+    $('mem').hidden = !v.memory.length
+    $('mem').innerHTML = memHtml(v)
+    $('quota').hidden = !v.quota
+    $('quota').innerHTML = quotaHtml(v.quota)
+    $('sched').hidden = !v.schedule.stops.length
+    $('sched').innerHTML = schedHtml(v.schedule)
+    if (spot) [...$(spot[0]).querySelectorAll('button')][spot[1]]?.focus({ preventScroll: true })
+  }
+
+  // Legend: drawn with the same glyph functions as the map.
+  const lg = (glyph, text) => `<svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true">${glyph}</svg><span>${text}</span>`
+  function legend() {
+    const c = 'var(--l1)'
+    $('legend').innerHTML = [
+      lg(G.terminus(8, 7, c), 'bot'),
+      lg(G.workspace(8, 7, 'var(--neutral-line)'), '你的工作區（它派了 worker）'),
+      lg(G.terminus(8, 7, c, true), 'bot 或工作區回覆了你，還沒讀'),
+      lg(`<path d="M5 0 V14" stroke="${c}" stroke-width="3.5"/>` + G.station(5, 7, c), 'item'),
+      lg(G.waiting(8, 7), 'item 在等你'),
+      lg(G.wait(8, 7), 'worker 在等你回應或核准'),
+      lg(G.run(8, 7), 'worker 執行中'),
+      lg(G.bad(8, 7), 'worker 失敗'),
+      lg(G.stuck(8, 7), 'worker 卡住'),
+      lg(G.done(8, 7), 'worker 完成'),
+      lg(`<path d="M0 7 H12" stroke="${c}" stroke-width="2" stroke-dasharray="3 3"/>` + G.transfer(15, 7, 'var(--l2)'), '交辦或提問給其他 bot，等對方回覆')
+    ].join('') + '<p>右側時間是處於目前狀態多久。點任何一列都會開到那裡。</p>'
+  }
+
+  let toastTimer = 0
+  function toast(text) {
+    $('toast').textContent = text
+    $('toast').hidden = false
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { $('toast').hidden = true }, 4000)
+  }
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const flash = (el) => { if (reduce) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
+
+  async function go(action) {
+    try {
+      if (action.type === 'pr') {
+        // Only a web page opens from here, whatever the CLI reported.
+        if (!/^https:\/\//.test(action.url)) throw new Error('只開啟 https 網址')
+        const r = await orca.shell.openExternal(action.url)
+        if (!r.opened && r.reason !== 'cancelled') toast('無法開啟網頁')
+      } else {
+        await orca.plugin.request('nav.open', action)
+      }
+    } catch (e) {
+      toast(`無法開啟：${e.message || e}`)
+    }
+  }
+
+  // Counters cycle through their targets, and move focus so keyboard users land where the eye does.
+  function jump(kind) {
+    const sel = { wait: '#platform [data-state=wait]', bad: '#map [data-state=bad], #sched [data-state=bad]', run: '#map [data-state=run]' }[kind]
+    const list = [...document.querySelectorAll(sel)]
+    if (!list.length) return
+    cursor[kind] = ((cursor[kind] ?? -1) + 1) % list.length
+    const el = list[cursor[kind]]
+    const target = el.matches('button, [tabindex]') ? el : el.querySelector('button')
+    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+    target.focus({ preventScroll: true })
+    flash(el)
+  }
+
+  const splitBtn = $('split-btn')
+  splitBtn.setAttribute('aria-pressed', split)
+  splitBtn.addEventListener('click', () => {
+    split = !split
+    splitBtn.setAttribute('aria-pressed', split)
+    try { localStorage.setItem('xy-split', split ? '1' : '0') } catch (e) {}
+    if (view) render(view)
+  })
+  const legendBtn = $('legend-btn'), legendEl = $('legend')
+  const setLegend = (open) => { legendEl.hidden = !open; legendBtn.setAttribute('aria-expanded', open) }
+  legendBtn.addEventListener('click', () => setLegend(legendEl.hidden))
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setLegend(false) })
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#legend, #legend-btn')) setLegend(false)
+    if (e.target.closest('[data-more]')) { memAll = true; if (view) render(view); return }
+    const tile = e.target.closest('[data-jump]')
+    if (tile) return jump(tile.dataset.jump)
+    const node = e.target.closest('[data-a]')
+    if (node) { flash(node); void go(actions[Number(node.dataset.a)]) }
+  })
+
+  $('refresh').addEventListener('click', () => {
+    orca.plugin.request('view.refresh').then(render, (e) => toast(`重新整理失敗：${e.message || e}`))
+  })
+
+  legend()
+  orca.plugin.on('view.changed', render)
+  const pull = () => orca.plugin.request('view.get').then(render, (e) => toast(`讀取失敗：${e.message || e}`))
+  void pull()
+  // Elapsed times are worded by the worker, so ask again now and then.
+  setInterval(pull, 30000)
+</script>
+</body>
+</html>

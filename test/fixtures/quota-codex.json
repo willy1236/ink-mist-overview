@@ -1,0 +1,40 @@
+{
+  "codex": [
+    {
+      "account": {
+        "email": "user1@example.com",
+        "id": "0000002d-0000-4000-8000-00000000002d",
+        "home": "C:\\Users\\user\\.agent-home",
+        "plan": "plus",
+        "current": true
+      },
+      "five_hour": {
+        "used_percent": 0,
+        "resets_at": "2026-12-09T11:37:49+00:00"
+      },
+      "weekly": {
+        "used_percent": 99,
+        "resets_at": "2026-12-10T14:44:04+00:00"
+      },
+      "as_of": "2026-12-09T06:37:39.174260+00:00",
+      "source": "chatgpt usage API",
+      "ok": false
+    },
+    {
+      "account": {
+        "email": "user2@example.com",
+        "id": "0000002e-0000-4000-8000-00000000002e",
+        "home": "C:\\Users\\user\\.agent-home",
+        "plan": "free",
+        "current": false
+      },
+      "monthly": {
+        "used_percent": 100,
+        "resets_at": "2026-12-21T05:26:11+00:00"
+      },
+      "as_of": "2026-12-09T06:37:39.174260+00:00",
+      "source": "chatgpt usage API",
+      "ok": false
+    }
+  ]
+}

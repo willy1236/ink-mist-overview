@@ -1,0 +1,112 @@
+{
+  "id": "x",
+  "ok": true,
+  "result": {
+    "worktrees": [
+      {
+        "displayName": "panel-work",
+        "repo": "project-panel",
+        "branch": "refs/heads/panel-work",
+        "path": "C:/work/a",
+        "hostId": "local",
+        "worktreeId": "repo-a::C:/work/a",
+        "isArchived": false,
+        "unread": false,
+        "parentWorktreeId": null,
+        "lastActivityAt": 1796900000000,
+        "agents": [
+          {
+            "address": "term_x",
+            "state": "working",
+            "stateStartedAt": 1796999000000,
+            "agentType": "claude"
+          }
+        ],
+        "bot": null,
+        "botHome": false
+      },
+      {
+        "displayName": "quant-backtest",
+        "repo": "quant-lab",
+        "branch": "refs/heads/main",
+        "path": "C:/work/b",
+        "hostId": "local",
+        "worktreeId": "repo-b::C:/work/b",
+        "isArchived": false,
+        "unread": true,
+        "parentWorktreeId": null,
+        "lastActivityAt": 1796900000000,
+        "agents": [],
+        "bot": null,
+        "botHome": false
+      },
+      {
+        "displayName": "main",
+        "repo": "project-d",
+        "branch": "",
+        "path": "C:/work/c",
+        "hostId": "local",
+        "worktreeId": "repo-c::C:/work/c",
+        "isArchived": false,
+        "unread": false,
+        "parentWorktreeId": null,
+        "lastActivityAt": 1796900000000,
+        "agents": [],
+        "bot": null,
+        "botHome": false
+      },
+      {
+        "displayName": "main",
+        "repo": "other-repo",
+        "branch": "refs/heads/main",
+        "path": "C:/work/d",
+        "hostId": "local",
+        "worktreeId": "repo-d::C:\\work\\d",
+        "isArchived": false,
+        "unread": false,
+        "parentWorktreeId": null,
+        "lastActivityAt": 1796900000000,
+        "agents": [],
+        "bot": null,
+        "botHome": false
+      },
+      {
+        "worktreeId": "folder:home-bot-a",
+        "repo": "",
+        "path": "C:\\bots\\bot",
+        "branch": "",
+        "displayName": "bot-a",
+        "bot": "bot-a",
+        "botHome": true,
+        "unread": true,
+        "lastActivityAt": 1796990000000,
+        "isArchived": false,
+        "parentWorktreeId": null,
+        "agents": []
+      },
+      {
+        "worktreeId": "repo-a::C:/work/a/child",
+        "repo": "project-panel",
+        "path": "C:/work/a/child",
+        "branch": "refs/heads/review",
+        "displayName": "review",
+        "bot": null,
+        "botHome": false,
+        "unread": false,
+        "lastActivityAt": 1796995000000,
+        "isArchived": false,
+        "parentWorktreeId": "repo-a::C:/work/a",
+        "agents": [
+          {
+            "address": "term_child",
+            "state": "working",
+            "stateStartedAt": 1796998000000,
+            "agentType": "codex"
+          }
+        ]
+      }
+    ],
+    "totalCount": 6,
+    "truncated": false
+  }
+}

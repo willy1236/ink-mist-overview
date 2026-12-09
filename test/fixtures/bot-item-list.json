@@ -1,0 +1,171 @@
+{
+  "id": "00000007-0000-4000-8000-000000000007",
+  "ok": true,
+  "result": {
+    "botId": "00000003-0000-4000-8000-000000000003",
+    "botName": "bot-a",
+    "items": [
+      {
+        "uid": "00000008-0000-4000-8000-000000000008",
+        "number": 53,
+        "owner": {
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "name": "bot-a"
+        },
+        "assignee": {
+          "kind": "bot",
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "name": "bot-a"
+        },
+        "title": "title 1",
+        "description": null,
+        "doneMeans": "doneMeans 1",
+        "status": "planned",
+        "chat": {
+          "id": "00000009-0000-4000-8000-000000000009",
+          "kind": "chat",
+          "title": "title 2"
+        },
+        "madeBy": null,
+        "question": null,
+        "closeNote": null,
+        "wait": null,
+        "links": [
+          {
+            "kind": "dispatch",
+            "ref": "ctx_000000000002",
+            "latest": null,
+            "title": "title 3",
+            "state": "working",
+            "agent": "claude",
+            "host": null,
+            "startedAt": 1796798194000,
+            "settledAt": null,
+            "report": null,
+            "reason": null,
+            "pr": null
+          }
+        ],
+        "version": 2,
+        "lastEventId": "e944",
+        "othersLastEventId": "e944",
+        "snoozedUntil": null,
+        "lastActivityAt": 1796798200253,
+        "createdAt": 1796798149150,
+        "updatedAt": 1796798200253,
+        "closedAt": null
+      },
+      {
+        "uid": "0000000a-0000-4000-8000-00000000000a",
+        "number": 51,
+        "owner": {
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "name": "bot-a"
+        },
+        "assignee": {
+          "kind": "bot",
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "name": "bot-a"
+        },
+        "title": "title 4",
+        "description": null,
+        "doneMeans": "doneMeans 2",
+        "status": "in_progress",
+        "chat": {
+          "id": "0000000b-0000-4000-8000-00000000000b",
+          "kind": "chat",
+          "title": "title 5"
+        },
+        "madeBy": null,
+        "question": null,
+        "closeNote": null,
+        "wait": null,
+        "links": [
+          {
+            "kind": "dispatch",
+            "ref": "ctx_000000000003",
+            "latest": null,
+            "title": "title 6",
+            "state": "completed",
+            "agent": "claude",
+            "host": null,
+            "startedAt": 1796795689000,
+            "settledAt": 1796796218265,
+            "report": {
+              "subject": "subject 1",
+              "body": "body 1"
+            },
+            "reason": null,
+            "pr": null
+          },
+          {
+            "kind": "dispatch",
+            "ref": "ctx_000000000004",
+            "latest": null,
+            "title": "title 7",
+            "state": "working",
+            "agent": "claude",
+            "host": null,
+            "startedAt": 1796796750000,
+            "settledAt": null,
+            "report": null,
+            "reason": null,
+            "pr": null
+          }
+        ],
+        "version": 9,
+        "lastEventId": "e942",
+        "othersLastEventId": "e942",
+        "snoozedUntil": null,
+        "lastActivityAt": 1796796756411,
+        "createdAt": 1796795673820,
+        "updatedAt": 1796796756411,
+        "closedAt": null
+      },
+      {
+        "uid": "0000000c-0000-4000-8000-00000000000c",
+        "number": 9,
+        "owner": {
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "name": "bot-a"
+        },
+        "assignee": {
+          "kind": "bot",
+          "botId": "00000003-0000-4000-8000-000000000003",
+          "name": "bot-a"
+        },
+        "title": "title 8",
+        "description": "description 1",
+        "doneMeans": "doneMeans 3",
+        "status": "planned",
+        "chat": {
+          "id": "0000000d-0000-4000-8000-00000000000d",
+          "kind": "chat",
+          "title": "title 9"
+        },
+        "madeBy": null,
+        "question": null,
+        "closeNote": null,
+        "wait": null,
+        "links": [],
+        "version": 2,
+        "lastEventId": "e179",
+        "othersLastEventId": "e179",
+        "snoozedUntil": null,
+        "lastActivityAt": 1795693390741,
+        "createdAt": 1795693235477,
+        "updatedAt": 1795693390741,
+        "closedAt": null
+      }
+    ],
+    "counts": {
+      "canceled": 3,
+      "done": 45,
+      "planned": 2,
+      "in_progress": 1
+    }
+  },
+  "_meta": {
+    "runtimeId": "00000005-0000-4000-8000-000000000005"
+  }
+}

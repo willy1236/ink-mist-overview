@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 2,
+  "id": "ink-mist-overview",
+  "name": "墨嵐-總覽模組",
+  "version": "0.1.0",
+  "description": "唯讀總覽：派工路線圖、月台、記憶改動、額度與排程。",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "ink-mist-overview",
+        "title": "墨嵐-總覽模組",
+        "icon": "bot",
+        "entry": "panel/index.html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "墨嵐-總覽模組：重新整理"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "summary",
+        "text": "墨嵐",
+        "icon": "bot",
+        "tooltip": "墨嵐-總覽模組"
+      }
+    ],
+    "settings": [
+      {
+        "key": "sharedMemoryRoot",
+        "type": "string",
+        "title": "共用記憶資料夾",
+        "description": "放共用記憶的資料夾絕對路徑；留空就不顯示共用記憶。",
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "workspace:write" }, { "kind": "settings:own" }]
+}

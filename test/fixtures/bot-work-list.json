@@ -1,0 +1,319 @@
+{
+  "id": "00000014-0000-4000-8000-000000000014",
+  "ok": true,
+  "result": {
+    "items": [
+      {
+        "id": "00000015-0000-4000-8000-000000000015",
+        "title": "title 1",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000001",
+        "workspace": "workspace 1",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796726860000,
+        "source": {
+          "source": "app",
+          "title": "title 2"
+        }
+      },
+      {
+        "id": "00000016-0000-4000-8000-000000000016",
+        "title": "title 3",
+        "agent": "codex",
+        "state": "completed",
+        "dispatchId": "ctx_000000000005",
+        "workspace": "workspace 2",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796726474000,
+        "source": {
+          "source": "app",
+          "title": "title 4"
+        }
+      },
+      {
+        "id": "00000017-0000-4000-8000-000000000017",
+        "title": "title 5",
+        "agent": "codex",
+        "state": "completed",
+        "dispatchId": "ctx_000000000006",
+        "workspace": "workspace 3",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796725914000,
+        "source": {
+          "source": "app",
+          "title": "title 6"
+        }
+      },
+      {
+        "id": "00000018-0000-4000-8000-000000000018",
+        "title": "title 7",
+        "agent": "codex",
+        "state": "completed",
+        "dispatchId": "ctx_000000000007",
+        "workspace": "workspace 4",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796705776000,
+        "source": {
+          "source": "app",
+          "title": "title 8"
+        }
+      },
+      {
+        "id": "00000019-0000-4000-8000-000000000019",
+        "title": "title 9",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000008",
+        "workspace": "workspace 5",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796658490000,
+        "source": {
+          "source": "app",
+          "title": "title 10"
+        }
+      },
+      {
+        "id": "0000001a-0000-4000-8000-00000000001a",
+        "title": "title 11",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000009",
+        "workspace": "workspace 6",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796657172000,
+        "source": {
+          "source": "app",
+          "title": "title 12"
+        }
+      },
+      {
+        "id": "0000001b-0000-4000-8000-00000000001b",
+        "title": "title 13",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_00000000000a",
+        "workspace": "workspace 7",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796656937000,
+        "source": {
+          "source": "app",
+          "title": "title 14"
+        }
+      },
+      {
+        "id": "0000001c-0000-4000-8000-00000000001c",
+        "title": "title 15",
+        "agent": "codex",
+        "state": "completed",
+        "dispatchId": "ctx_00000000000b",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1796393758000,
+        "source": {
+          "source": "app",
+          "title": "title 16"
+        }
+      },
+      {
+        "id": "0000001d-0000-4000-8000-00000000001d",
+        "title": "title 17",
+        "agent": "codex",
+        "state": "completed",
+        "dispatchId": "ctx_00000000000c",
+        "workspace": "workspace 8",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796309029000,
+        "source": {
+          "source": "app",
+          "title": "title 18"
+        }
+      },
+      {
+        "id": "0000001e-0000-4000-8000-00000000001e",
+        "title": "title 19",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_00000000000d",
+        "workspace": "workspace 9",
+        "server": null,
+        "pr": null,
+        "startedAt": 1796018486000,
+        "source": {
+          "source": "app",
+          "title": "title 20"
+        }
+      },
+      {
+        "id": "0000001f-0000-4000-8000-00000000001f",
+        "title": "title 21",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_00000000000e",
+        "workspace": "workspace 10",
+        "server": null,
+        "pr": null,
+        "startedAt": 1795887607000,
+        "source": {
+          "source": "app",
+          "title": "title 22"
+        }
+      },
+      {
+        "id": "00000020-0000-4000-8000-000000000020",
+        "title": "title 23",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_00000000000f",
+        "workspace": "workspace 11",
+        "server": null,
+        "pr": null,
+        "startedAt": 1795802390000,
+        "source": {
+          "source": "app",
+          "title": "title 24"
+        }
+      },
+      {
+        "id": "00000021-0000-4000-8000-000000000021",
+        "title": "title 25",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000010",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1795800430000,
+        "source": {
+          "source": "app",
+          "title": "title 26"
+        }
+      },
+      {
+        "id": "00000022-0000-4000-8000-000000000022",
+        "title": "title 27",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000011",
+        "workspace": "workspace 12",
+        "server": null,
+        "pr": null,
+        "startedAt": 1795802763000,
+        "source": {
+          "source": "app",
+          "title": "title 28"
+        }
+      },
+      {
+        "id": "00000023-0000-4000-8000-000000000023",
+        "title": "title 29",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000012",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1795800419000,
+        "source": {
+          "source": "app",
+          "title": "title 30"
+        }
+      },
+      {
+        "id": "00000024-0000-4000-8000-000000000024",
+        "title": "title 31",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000013",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1795793577000,
+        "source": {
+          "source": "app",
+          "title": "title 32"
+        }
+      },
+      {
+        "id": "00000025-0000-4000-8000-000000000025",
+        "title": "title 33",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000014",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1795792957000,
+        "source": {
+          "source": "app",
+          "title": "title 34"
+        }
+      },
+      {
+        "id": "00000026-0000-4000-8000-000000000026",
+        "title": "title 35",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000015",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1795792492000,
+        "source": {
+          "source": "app",
+          "title": "title 36"
+        }
+      },
+      {
+        "id": "00000027-0000-4000-8000-000000000027",
+        "title": "title 37",
+        "agent": "claude",
+        "state": "completed",
+        "dispatchId": "ctx_000000000016",
+        "workspace": null,
+        "server": null,
+        "pr": null,
+        "startedAt": 1795787873000,
+        "source": {
+          "source": "app",
+          "title": "title 38"
+        }
+      }
+    ],
+    "botName": "bot-a",
+    "workspaces": [
+      {
+        "id": "00000028-0000-4000-8000-000000000028::C:/work/project-panel/.orca/worktrees/panel-work",
+        "name": "panel-work",
+        "agent": "agent working"
+      },
+      {
+        "id": "00000029-0000-4000-8000-000000000029::C:/work/project-c/.orca/worktrees/midterm",
+        "name": "midterm",
+        "agent": "agent working"
+      },
+      {
+        "id": "00000029-0000-4000-8000-000000000029::C:/work/project-c/.orca/worktrees/move-short-term",
+        "name": "move-short-term",
+        "agent": null
+      },
+      {
+        "id": "0000002a-0000-4000-8000-00000000002a::C:/work/project-b/.orca/worktrees/review-pr109",
+        "name": "review-pr109",
+        "agent": null
+      }
+    ]
+  },
+  "_meta": {
+    "runtimeId": "00000005-0000-4000-8000-000000000005"
+  }
+}

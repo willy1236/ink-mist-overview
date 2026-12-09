@@ -1,0 +1,71 @@
+{
+  "id": "x",
+  "ok": true,
+  "result": {
+    "messages": [
+      {
+        "id": "m1",
+        "type": "question",
+        "from": "orca_session_id:chat-bot-a-1",
+        "to": "orca_session_id:chat-bot-b-1",
+        "subject": "subject 1",
+        "handled": false,
+        "body": "body"
+      },
+      {
+        "id": "m2",
+        "type": "handoff",
+        "from": "orca_session_id:chat-bot-a-2",
+        "to": "bot:bot-b",
+        "subject": "subject 2",
+        "handled": true,
+        "body": "body"
+      },
+      {
+        "id": "m3",
+        "type": "status",
+        "from": "orca_session_id:chat-bot-b-1",
+        "to": "orca_session_id:chat-bot-a-1",
+        "subject": "subject 3",
+        "handled": true,
+        "body": "body"
+      },
+      {
+        "id": "m4",
+        "type": "handoff",
+        "from": "orca_session_id:chat-bot-a-1",
+        "to": "orca_session_id:chat-server-1-1",
+        "subject": "subject 4",
+        "handled": false,
+        "body": "body"
+      },
+      {
+        "id": "m5",
+        "type": "worker_done",
+        "from": "term_abc",
+        "to": "dispatch:ctx_1",
+        "subject": "not between bots",
+        "handled": true,
+        "body": "body"
+      },
+      {
+        "id": "m6",
+        "type": "handoff",
+        "from": "orca_session_id:chat-bot-a-1",
+        "to": "orca_session_id:chat-bot-a-2",
+        "subject": "same bot",
+        "handled": true,
+        "body": "body"
+      },
+      {
+        "id": "m7",
+        "type": "question",
+        "from": "orca_session_id:unknown-chat",
+        "to": "orca_session_id:chat-bot-a-1",
+        "subject": "unknown sender",
+        "handled": false,
+        "body": "body"
+      }
+    ]
+  }
+}
