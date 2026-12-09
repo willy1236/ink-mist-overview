@@ -327,6 +327,8 @@ export function parseHandoffs(result: Json, botOfChat: Map<string, string>, botN
 
 /** What a workspace's agent terminal reports: its state and when it entered it. */
 export type AgentState = { state: string; since: number | null; agentType: string | null }
+/** An agent conversation of a workspace that is still open in Orca, or still working: the person's own, or a worker's. */
+export type Session = { id: string; address: string; title: string; agent: string | null; state: string; since: number | null }
 export type Worktree = {
   /** Normalized for comparing; `rawId` is what the host's calls take. */
   id: string
@@ -344,6 +346,7 @@ export type Worktree = {
   archived: boolean
   /** By terminal handle. */
   agents: Map<string, AgentState>
+  sessions: Session[]
 }
 
 /** Ids differ in slash direction and drive-letter case between commands. */
@@ -369,12 +372,28 @@ export function parseWorktrees(result: Json): { worktrees: Worktree[]; truncated
         const address = str(a.address)
         return address ? [[address, { state: str(a.state) ?? '', since: num(a.stateStartedAt), agentType: str(a.agentType) }]] : []
       })
-    )
+    ),
+    sessions: list(w.agents).flatMap((a): Session[] => {
+      const id = str(a.orcaSessionId)
+      const address = str(a.address)
+      const state = str(a.state) ?? ''
+      // A subagent belongs to its parent's conversation; a finished conversation counts while Orca still lists it.
+      const open = (isObject(a.activity) && a.activity.listed === true) || state !== 'done'
+      if (!id || !address || str(a.parentPaneKey) || !open) return []
+      // A bot's conversation is named after the bot, which says nothing on the bot's own line; its last prompt does.
+      const named = str(a.conversationName)
+      // A prompt another agent relayed starts with its routing header, which names no task; Orca's activity title does.
+      const prompt = str(a.prompt)
+      const said = prompt !== null && !/^[\s\-—─]*From:/i.test(prompt) ? prompt : null
+      const activity = isObject(a.activity) ? str(a.activity.title) : null
+      const title = (named !== null && named !== str(w.displayName) ? named : null) ?? str(a.taskTitle) ?? said ?? activity ?? named ?? str(a.agentType) ?? 'agent'
+      return [{ id, address, title, agent: str(a.agentType), state, since: num(a.stateStartedAt) }]
+    })
   }))
   return { worktrees, truncated: result.truncated === true }
 }
 
-export type ListedWorker = { ref: string; agent: string | null; state: string; outcome: string | null; live: boolean; terminal: string | null; workspace: string | null }
+export type ListedWorker = { ref: string; task: string | null; agent: string | null; state: string; outcome: string | null; live: boolean; terminal: string | null; workspace: string | null }
 
 /** `orca orchestration worker-list`: every supervised worker on this host, newest first. It names no title, time or coordinator. */
 export function parseWorkerList(result: Json): ListedWorker[] {
@@ -383,6 +402,7 @@ export function parseWorkerList(result: Json): ListedWorker[] {
     if (!ref) return []
     return [{
       ref,
+      task: str(w.taskId),
       agent: str(w.agent)?.split('/')[0] ?? null,
       state: str(w.state) ?? 'unknown',
       outcome: str(w.outcome),
@@ -410,6 +430,11 @@ export function roleOf(title: string): string | null {
   if (FIXING.test(title)) return null
   const roles = ROLES.filter(([pattern]) => pattern.test(title))
   return roles.length === 1 ? roles[0][1] : null
+}
+
+/** `orca orchestration dispatch-show --task`: the conversation that dispatched the task, as `worktree ps` names its session. */
+export function parseDispatchCreator(result: Json): string | null {
+  return isObject(result.dispatch) ? str(result.dispatch.creator_orca_session_id) : null
 }
 
 /** `orca orchestration worker-show`: the workspace and terminal the dispatch ran in, and whether it waits on a person. */

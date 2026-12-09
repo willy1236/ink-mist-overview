@@ -2,7 +2,7 @@
 // dispatcher, as rows plus the shapes behind them), the counters, memory changes, quota and schedule.
 // Pure, so the panel only turns this into HTML (DESIGN.md).
 import { DONE_SHOWN_MS } from './model'
-import type { AutomationRow, Handoff, MemoryFile, PrRef, QuotaAccount, QuotaWindow, Snapshot, TreeBot, TreeItem, TreeWorker, TreeWorkspace } from './model'
+import type { AutomationRow, Handoff, MemoryFile, PrRef, QuotaAccount, QuotaWindow, Snapshot, TreeBot, TreeItem, TreeSession, TreeWorker, TreeWorkspace } from './model'
 import type { NavTarget } from './nav'
 
 const MINUTE = 60_000
@@ -49,7 +49,11 @@ export type Lamp = 'run' | 'wait' | 'bad' | 'stuck' | 'done'
 export type Pr = { label: string; tone: 'bad' | 'ok' | null; action: Action | null }
 export type MapRow =
   | { kind: 'gap' }
-  | { kind: 'start'; name: string; badge: string | null; unreadAge: string | null; failed: boolean; action: Action; title: string }
+  | {
+      kind: 'start'; name: string; badge: string | null; unreadAge: string | null; failed: boolean; action: Action; title: string
+      /** A conversation's own state; null for a bot or a workspace. */
+      session: { lamp: 'run' | 'wait' | 'done'; text: string; age: string; tag: Tag | null } | null
+    }
   | { kind: 'item'; title: string; age: string | null; tooltip: string; action: Action }
   | { kind: 'worker'; label: string; stateText: string; stateTone: 'wait' | 'bad' | null; age: string; waiting: boolean; done: boolean; tag: Tag | null; pr: Pr | null; title: string; action: Action }
   | { kind: 'handoff'; to: string; color: string; what: string; subject: string; age: string | null; title: string; action: Action }
@@ -221,7 +225,7 @@ const asksOf = (bot: TreeBot, handoffs: Handoff[]): Handoff[] =>
 
 // ---- the map --------------------------------------------------------------------------------
 
-const X = { trunk: 9, lamp: 30 }
+const X = { trunk: 9, lamp: 30, rootLamp: 26 }
 const H = { start: 32, row: 26 }
 const COLORS = 4
 const NEUTRAL = 'var(--neutral-line)'
@@ -248,6 +252,7 @@ type Who = {
   name: string
   color: string
   kind: 'bot' | 'workspace'
+  session: TreeSession | null
   badge: string | null
   open: Action
   openText: string
@@ -256,6 +261,8 @@ type Who = {
   loose: Drawn[]
   items: DrawnItem[]
   asks: Handoff[]
+  /** A bot's conversations, drawn as rows under its start. */
+  sessions: TreeSession[]
 }
 
 function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) => string | null, now: number, c: Counters): Line {
@@ -272,7 +279,8 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
     unreadAge: who.unreadAt === null ? null : duration(now - who.unreadAt),
     failed: who.failed,
     action: who.open,
-    title: who.openText
+    title: who.openText,
+    session: who.session ? sessionRow(who, who.session, now, c) : null
   })
   if (who.unreadAt !== null) {
     c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title: '回覆了你', quiet: true, age: duration(now - who.unreadAt), since: who.unreadAt, tooltip: `${who.openText} · 回覆了你，還沒讀`, action: who.open })
@@ -321,6 +329,18 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
     return w.pr ? spare : undefined
   }
 
+  for (const s of who.sessions) {
+    const sy = y + H.row / 2
+    const state = sessionRow(who, s, now, c, s.title)
+    lines.push(spur(startY, sy, who.color))
+    stations.push(glyph(state.lamp, X.lamp, sy))
+    rows.push({
+      kind: 'worker', label: s.title, stateText: state.text === '完成' ? '' : state.text, stateTone: state.lamp === 'wait' ? 'wait' : null,
+      age: state.age, waiting: state.lamp === 'wait', done: state.lamp === 'done', tag: state.tag, pr: null,
+      title: `${s.title}${s.agent ? ` · ${s.agent}` : ''} · ${who.openText}`, action: who.open
+    })
+    y += H.row
+  }
   for (const w of who.loose) worker(w, startY, undefined)
   for (const d of who.items) {
     const itemY = y + H.row / 2
@@ -362,19 +382,40 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
   // The trunk runs from the start to the last item, under the stations; the start sits on top of it.
   const trunk: Shape[] = lastY > startY ? [{ type: 'path', d: `M${X.trunk} ${startY} V${lastY}`, stroke: who.color, width: 3.5, round: true }] : []
   stations.push(glyph(who.kind === 'bot' ? 'terminus' : 'workspace', X.trunk, startY, who.color, who.unreadAt !== null))
+  // A conversation's own lamp sits right of its start, the same lamps its workers use; the panel moves the name past it.
+  const own = rows[0].kind === 'start' ? rows[0].session : null
+  if (own) stations.push(glyph(own.lamp, X.rootLamp, startY))
   const times = [...who.loose, ...who.items.flatMap((d) => d.workers)].map((d) => d.worker.stateAt ?? d.worker.startedAt ?? 0)
+  for (const s of [who.session, ...who.sessions]) if (s?.stateAt) times.push(s.stateAt)
   return { id, kind: who.kind, activityAt: Math.max(0, ...times), rows, shapes: [...trunk, ...lines, ...stations], height: y }
+}
+
+/** A running conversation counts as running, a waiting one goes on the platform, a finished one is drawn grey. */
+function sessionRow(who: Who, s: TreeSession, now: number, c: Counters, title = '等你'): NonNullable<Extract<MapRow, { kind: 'start' }>['session']> {
+  const age = s.stateAt === null ? '—' : duration(now - s.stateAt)
+  if (s.state === 'running') {
+    c.run++
+    return { lamp: 'run', text: '', age, tag: 'run' }
+  }
+  if (s.state === 'waiting') {
+    c.attention.push({ tone: 'warning', text: `等你 ${who.name}` })
+    c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title, quiet: false, age, since: s.stateAt ?? now, tooltip: `${who.openText}`, action: who.open })
+    return { lamp: 'wait', text: '等你', age, tag: null }
+  }
+  return { lamp: 'done', text: '完成', age, tag: null }
 }
 
 function botWho(bot: TreeBot, roster: string[], handoffs: Handoff[], now: number): Who | null {
   const items = bot.unreadable || bot.paused ? [] : drawnItems(bot, now)
   const loose = bot.unreadable || bot.paused ? [] : draw(bot.loose, now)
   const asks = bot.paused ? [] : asksOf(bot, handoffs)
-  if (!bot.unreadable && items.length === 0 && loose.length === 0 && asks.length === 0 && bot.unreadAt === null) return null
+  const sessions = bot.unreadable ? [] : bot.sessions
+  if (!bot.unreadable && items.length === 0 && loose.length === 0 && asks.length === 0 && sessions.length === 0 && bot.unreadAt === null) return null
   return {
     name: bot.name,
     color: lineColor(roster, bot.name),
     kind: 'bot',
+    session: null,
     badge: bot.host === 'local' ? null : bot.host,
     open: { type: 'bot', name: bot.name, env: bot.env },
     openText: `開啟 ${bot.name} 的聊天 · ${bot.agent}`,
@@ -382,25 +423,29 @@ function botWho(bot: TreeBot, roster: string[], handoffs: Handoff[], now: number
     failed: bot.unreadable,
     loose,
     items,
-    asks
+    asks,
+    sessions
   }
 }
 
 function workspaceWho(ws: TreeWorkspace, now: number): Who | null {
   const loose = draw(ws.loose, now)
-  if (loose.length === 0) return null
+  if (loose.length === 0 && ws.session === null) return null
+  const s = ws.session
   return {
-    name: ws.name,
+    name: s ? s.title : ws.name,
     color: NEUTRAL,
     kind: 'workspace',
-    badge: ws.repo || null,
+    session: s,
+    badge: (s ? ws.repo || ws.name : ws.repo) || null,
     open: { type: 'workspace', workspace: ws.id },
-    openText: `開啟工作區 ${ws.name}`,
+    openText: s ? `開啟工作區 ${ws.name}${s.agent ? ` · ${s.agent}` : ''}` : `開啟工作區 ${ws.name}`,
     unreadAt: ws.unreadAt,
     failed: false,
     loose,
     items: [],
-    asks: []
+    asks: [],
+    sessions: []
   }
 }
 
@@ -447,7 +492,7 @@ export function buildView(s: Snapshot, now: number): ViewModel {
     }),
     ...(dispatch?.workspaces ?? []).flatMap((w): [Who, string][] => {
       const who = workspaceWho(w, now)
-      return who ? [[who, `workspace:${w.id}`]] : []
+      return who ? [[who, w.session ? `session:${w.session.id}` : `workspace:${w.id}`]] : []
     })
   ]
   // Lines hold bots in list order and workspaces after them; equal activity keeps that order.

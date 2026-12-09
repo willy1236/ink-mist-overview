@@ -5,7 +5,7 @@
 - 頂列：資料新鮮度、工作區排法切換（混在同一張圖／分開列，用 `localStorage` 記住）、圖例、重新整理。
 - 計數：等你、異常、執行中；點一下跳到下一個對應的節點並移動焦點。
 - 月台：所有在等你的事，等最久的在最上面。三種來源：item 的 `needs_you`、bot 或工作區有未讀回覆（`worktree.unread`）、worker 的 `waitingOnHuman` 有值。
-- 派工路線圖：一個調度員一條線。bot 是圓形起點加 bot 顏色，你自己派了 worker 的工作區是方形起點加灰色。
+- 派工路線圖：一個 root 一條線。bot 是圓形起點加 bot 顏色，底下列出它在 Orca 還開著的對話；你直接開的對話是方形起點加灰色，旁邊一顆燈表示它自己的狀態（執行中、等你、完成），它派的 worker 掛在底下。
 - 記憶：最近 24 小時的改動，依檔案分組直接展開；來源是各本機 bot 的記憶檔，加上設定的共用記憶資料夾。
 - 額度、排程。
 
@@ -36,7 +36,7 @@ orca plugin shot local.ink-mist-overview --width 380 --out shots/panel.png   # s
 
 | 動作 | 對象 |
 |---|---|
-| 執行（唯讀指令） | `orca bot list`、`orca bot item list`、`orca bot work list`、`orca bot chats`、`orca worktree ps`、`orca orchestration inbox`（含 `--full`）、`worker-list`、`worker-show`、`orca automations list`／`runs`、`agent-quota --check <claude\|codex> --all`、`gh pr view <url> --json state,statusCheckRollup` |
+| 執行（唯讀指令） | `orca bot list`、`orca bot item list`、`orca bot work list`、`orca bot chats`、`orca worktree ps`、`orca orchestration inbox`（含 `--full`）、`worker-list`、`worker-show`、`dispatch-show --task`、`orca automations list`／`runs`、`agent-quota --check <claude\|codex> --all`、`gh pr view <url> --json state,statusCheckRollup` |
 | 讀檔 | 每個本機 bot 的 `MEMORY.md` 與 `memory/**/*.md`；設定了 `sharedMemoryRoot` 才讀該資料夾的 `**/*.md`，不含 `history/`、`reports/`、`_injection-log` |
 | 導覽 | 點 worker：`terminal.focus`，沒有終端機改 `workspace.open`；點工作區：`workspace.open`；點記憶條目與檔組標題：`editor.open`（路徑為 workspace 內的相對路徑）；點 bot 或 item：`orca bot chats open <home chat> --focus`；點 PR：panel 內 `shell.openExternal`（只開 https，點擊才會開） |
 | 寫入 | 只有記憶快照 `<Orca 資料夾>/plugins-data/ink-mist-overview/memory-snapshots.json`；不寫記憶資料夾與 bot home，不呼叫會修改資料的指令 |
@@ -52,7 +52,8 @@ bot 名稱取自 `orca bot list`，遠端主機上的 bot 用 `--environment <se
 ## 派工的對應
 
 - bot 的 worker 來自 `orca bot work list`，item 連結來自 `orca bot item list`。
-- 你的工作區派的 worker 來自 `orca orchestration worker-list` 扣掉 bot 的：`worker-list` 沒有調度員欄位，所以歸給 worker 所在工作區的 parent，沒有 parent 就歸給它所在的工作區。`worker-list` 沒有標題與時間，時間取自 `worktree ps` 該終端機 agent 的 `stateStartedAt`，沒有時間又不在跑的就不畫。
+- 你直接開的對話與 bot 的對話來自 `orca worktree ps` 每個工作區的 `agents`：Orca 還列著（`activity.listed`）或還沒結束的才算，worker 自己的對話與 subagent 不算。bot 的對話名稱就是 bot 名，所以改用最後一則提示當標題，轉來的訊息則用 Orca 的 activity 標題。
+- 你的對話派的 worker 來自 `orca orchestration worker-list` 扣掉 bot 的，用 `dispatch-show --task` 的 `creator_orca_session_id` 對到開它的對話。那個對話已經不在列表時，歸給 worker 所在工作區的 parent，沒有 parent 就歸給它所在的工作區。`worker-list` 沒有標題與時間，時間取自 `worktree ps` 該終端機 agent 的 `stateStartedAt`，沒有時間又不在跑的就不畫。
 - 角色從 worker 標題的關鍵字推斷（審查、實作、調查、測試）；推斷不出就只顯示 agent。
 - 交辦的時間取自 `orchestration inbox --full` 的 `created_at`，精簡輸出沒有時間。
 

@@ -12,9 +12,9 @@ const item = (over: Partial<TreeItem> = {}): TreeItem => ({
   number: 1, title: 'an item', status: 'in_progress', stale: false, lastActivityAt: NOW, asking: null, prs: [], workers: [], ...over
 })
 const bot = (name: string, over: Partial<TreeBot> = {}): TreeBot => ({
-  name, agent: 'claude', host: 'local', env: null, paused: false, unreadable: false, home: null, unreadAt: null, lastActivityAt: 0, items: [], loose: [], ...over
+  name, agent: 'claude', host: 'local', env: null, paused: false, unreadable: false, home: null, unreadAt: null, lastActivityAt: 0, items: [], loose: [], sessions: [], ...over
 })
-const space = (name: string, over: Partial<TreeWorkspace> = {}): TreeWorkspace => ({ id: `ws-${name}`, name, repo: 'repo', unreadAt: null, lastActivityAt: 0, loose: [], ...over })
+const space = (name: string, over: Partial<TreeWorkspace> = {}): TreeWorkspace => ({ id: `ws-${name}`, name, repo: 'repo', session: null, unreadAt: null, lastActivityAt: 0, loose: [], ...over })
 const empty = { data: null, error: null, dataAt: null, loading: false }
 const snap = (bots: TreeBot[], handoffs: Handoff[] = [], more: Partial<Snapshot> = {}, spaces: TreeWorkspace[] = [], roster = bots.map((b) => b.name)): Snapshot => ({
   automations: empty, quota: empty, memory: empty,
@@ -83,6 +83,41 @@ test('workspaces are lines of their own: square start, grey route, only loose wo
   assert.equal(glyphs.some((g) => g.type === 'glyph' && g.glyph === 'workspace' && g.color === 'var(--neutral-line)'), true)
   const start = line?.rows[0]
   assert.deepEqual(start?.kind === 'start' && [start.name, start.badge, start.action], ['feat/x', 'repo', { type: 'workspace', workspace: 'ws-feat/x' }])
+})
+
+test('a conversation the person opened is a root of its own, workers or not: running counts, waiting is on the platform, finished is grey', () => {
+  const session = (id: string, state: 'running' | 'waiting' | 'done', stateAt: number) => ({ id, title: `chat ${id}`, agent: 'claude', state, stateAt })
+  const v = buildView(snap([], [], {}, [
+    space('main', { session: session('s1', 'running', NOW - 60_000), loose: [worker()] }),
+    space('main', { session: session('s2', 'waiting', NOW - 5 * 60_000) }),
+    space('main', { session: session('s3', 'done', NOW - 2 * 3600_000) })
+  ]), NOW)
+  assert.deepEqual(v.lines.map((l) => l.id), ['session:s1', 'session:s2', 'session:s3'])
+  const starts = v.lines.map((l) => l.rows[0])
+  assert.deepEqual(starts.map((r) => r.kind === 'start' && [r.name, r.badge, r.session?.lamp, r.session?.tag, r.session?.age]), [
+    ['chat s1', 'repo', 'run', 'run', '1m'], ['chat s2', 'repo', 'wait', null, '5m'], ['chat s3', 'repo', 'done', null, '2h']
+  ])
+  // The conversation and the worker under it both run.
+  assert.deepEqual(v.counts, { wait: 1, bad: 0, run: 2 })
+  assert.deepEqual(v.platform.map((p) => [p.who, p.title]), [['chat s2', '等你']])
+  assert.deepEqual(kinds(rowsOf(v, 0)), ['start', 'worker'])
+  // Each conversation's lamp sits beside its square start.
+  assert.deepEqual(v.lines.map((l) => l.shapes.find((g) => g.type === 'glyph' && g.y === 16 && g.x !== 9)).map((g) => g?.type === 'glyph' && g.glyph), ['run', 'wait', 'done'])
+})
+
+test('the open conversations of a bot are rows under its start: running counts, waiting is on the platform in the bot colour, finished is grey', () => {
+  const v = buildView(snap([bot('bot-a', { sessions: [
+    { id: 'a', title: 'chat a', agent: 'claude', state: 'running', stateAt: NOW - 60_000 },
+    { id: 'b', title: 'chat b', agent: 'claude', state: 'waiting', stateAt: NOW - 120_000 },
+    { id: 'c', title: 'chat c', agent: 'claude', state: 'done', stateAt: NOW - 3 * 3600_000 }
+  ] })]), NOW)
+  const rows = rowsOf(v).filter((r) => r.kind === 'worker')
+  assert.deepEqual(rows.map((r) => r.kind === 'worker' && [r.label, r.tag, r.waiting, r.done, r.age]), [
+    ['chat a', 'run', false, false, '1m'], ['chat b', null, true, false, '2m'], ['chat c', null, false, true, '3h']
+  ])
+  assert.deepEqual(rows[0].kind === 'worker' && rows[0].action, { type: 'bot', name: 'bot-a', env: null })
+  assert.deepEqual(v.counts, { wait: 1, bad: 0, run: 1 })
+  assert.deepEqual(v.platform.map((p) => [p.who, p.title, p.color]), [['bot-a', 'chat b', 'var(--l1)']])
 })
 
 test('lines are ordered by their latest worker activity', () => {

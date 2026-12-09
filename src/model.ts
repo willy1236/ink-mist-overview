@@ -119,12 +119,22 @@ export type TreeBot = {
   items: TreeItem[]
   /** Workers no open item links to, newest first. */
   loose: TreeWorker[]
+  /** The bot's conversations Orca still lists, newest first. */
+  sessions: TreeSession[]
 }
-/** A workspace of the person's own that dispatched workers: a coordinator without a bot. */
+/** A conversation the person opened directly; Orca words its state as `working`, `blocked`, `waiting` or `done`. */
+export type TreeSession = { id: string; title: string; agent: string | null; state: 'running' | 'waiting' | 'done'; stateAt: number | null }
+/**
+ * A root without a bot: a conversation the person opened, with the workers it dispatched, or, for workers whose
+ * conversation is closed or unknown, the workspace they ran from.
+ */
 export type TreeWorkspace = {
+  /** The workspace, which a click opens. */
   id: string
   name: string
   repo: string
+  /** Null for a line of a workspace. */
+  session: TreeSession | null
   unreadAt: number | null
   lastActivityAt: number
   loose: TreeWorker[]

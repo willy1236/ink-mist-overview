@@ -187,7 +187,7 @@
   // Every string that came from outside (names, titles, file paths, subjects) goes through esc().
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const $ = (id) => document.getElementById(id)
-  const X = { trunk: 9, lamp: 30, l0: 26, l1: 22, l2: 44 }
+  const X = { trunk: 9, lamp: 30, l0: 26, l0Lamp: 38, l1: 22, l2: 44 }
 
   // Glyphs shared by the map and the legend, so the legend can never drift from what the map draws.
   const G = {
@@ -223,7 +223,10 @@
 
   function rowHtml(r) {
     if (r.kind === 'start') {
-      return `<div class="row bot" style="padding-left:${X.l0}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t">${esc(r.name)}</span>${r.badge ? `<span class="badge" title="${esc(r.badge)}">${esc(r.badge)}</span>` : ''}${r.failed ? '<span class="state-bad tag">讀取失敗</span>' : ''}</button>${r.unreadAge ? `<span class="time num wait" title="回覆了你，還沒讀">${esc(r.unreadAge)}</span>` : ''}</div>`
+      const s = r.session
+      const st = s && s.text ? `<span class="${s.lamp === 'wait' ? 'state-wait' : 'dim'} tag">${esc(s.text)}</span>` : ''
+      const time = r.unreadAge ? `<span class="time num wait" title="回覆了你，還沒讀">${esc(r.unreadAge)}</span>` : s ? `<span class="time num ${s.lamp === 'wait' ? 'wait' : ''}">${esc(s.age)}</span>` : ''
+      return `<div class="row bot ${s && s.lamp === 'done' ? 'done' : ''}" ${s && s.tag ? `data-state="${s.tag}"` : ''} style="padding-left:${s ? X.l0Lamp : X.l0}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t">${esc(r.name)}</span>${r.badge ? `<span class="badge" title="${esc(r.badge)}">${esc(r.badge)}</span>` : ''}${st}${r.failed ? '<span class="state-bad tag">讀取失敗</span>' : ''}</button>${time}</div>`
     }
     if (r.kind === 'item') {
       return `<div class="row" style="padding-left:${X.l1}px"><button class="node" title="${esc(r.tooltip)}" ${act(r.action)}><span class="t">${esc(r.title)}</span></button>${r.age ? `<span class="time num wait" title="等你 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`

@@ -338,3 +338,38 @@ test('a dispatch that names no agent takes it from its terminal\'s record', asyn
   const star = overview.snapshot().dispatch.data?.bots.find((b) => b.name === 'bot-a')
   assert.equal(star?.loose[0].agent, 'claude')
 })
+
+test('a conversation the person opened is a root; the workers it dispatched hang under it, a worker\'s own conversation is not a root', async () => {
+  const agent = (over: Record<string, unknown>) => ({ state: 'done', stateStartedAt: NOW - 60_000, agentType: 'claude', parentPaneKey: null, activity: { listed: true }, ...over })
+  const ps = JSON.stringify({ ok: true, result: { worktrees: [
+    { displayName: 'main', repo: 'app', path: 'C:/work/app', worktreeId: 'repo-x::C:/work/app', unread: true, lastActivityAt: NOW - 1000, bot: null, botHome: false, agents: [
+      agent({ address: 'orca_session_id:s-run', orcaSessionId: 's-run', state: 'working', conversationName: '修 bug' }),
+      agent({ address: 'orca_session_id:s-old', orcaSessionId: 's-old', stateStartedAt: NOW - 3600_000, conversationName: '舊對話' }),
+      agent({ address: 'orca_session_id:s-closed', orcaSessionId: 's-closed', conversationName: '關掉的', activity: { listed: false } })
+    ] },
+    { displayName: 'bot-a', repo: '', path: 'C:/bots/a', worktreeId: 'folder:home-bot-a', lastActivityAt: 0, bot: 'bot-a', botHome: true, agents: [
+      agent({ address: 'orca_session_id:b1', orcaSessionId: 'b1', conversationName: 'bot-a', prompt: '幫我查天氣' }),
+      agent({ address: 'orca_session_id:b2', orcaSessionId: 'b2', stateStartedAt: NOW - 120_000, conversationName: 'bot-a', prompt: '——— From: orca_session_id:x ———\nhi', activity: { listed: true, title: '轉來的事' } })
+    ] },
+    { displayName: 'child', repo: 'app', path: 'C:/work/app/child', worktreeId: 'repo-x::C:/work/app/child', parentWorktreeId: 'repo-x::C:/work/app', lastActivityAt: 0, bot: null, botHome: false, agents: [
+      agent({ address: 'term_w', orcaSessionId: 's-worker', state: 'working', conversationName: 'worker 的對話' })
+    ] }
+  ] } })
+  const workers = JSON.stringify({ ok: true, result: { workers: [
+    { dispatchId: 'ctx_w', taskId: 'task_w', state: 'ready', liveness: 'live', agent: 'codex', terminal: 'term_w', workspace: 'repo-x::C:/work/app/child' }
+  ] } })
+  const creator = JSON.stringify({ ok: true, result: { dispatch: { id: 'ctx_w', creator_orca_session_id: 's-old' } } })
+  const overview = createOverview(fakeEnv({
+    'orca worktree ps': ok(ps), 'orca orchestration worker-list': ok(workers), 'orca orchestration dispatch-show --task task_w': ok(creator),
+    'orca orchestration worker-show': ok(JSON.stringify({ ok: true, result: { workspace: 'repo-x::C:/work/app/child', terminal: 'term_w' } }))
+  }))
+  await overview.refresh(['dispatch'])
+  const d = overview.snapshot().dispatch.data
+  assert.deepEqual(d?.workspaces.map((w) => [w.session?.title, w.session?.state, w.unreadAt !== null, w.loose.map((l) => l.ref)]), [
+    ['修 bug', 'running', true, []],
+    ['舊對話', 'done', false, ['ctx_w']]
+  ])
+  assert.deepEqual(d?.unreadWorkspaces, [], 'the unread reply is on the newest conversation')
+  // A bot's conversations are named after the bot, so they go by their prompt, or Orca's title for a relayed one.
+  assert.deepEqual(d?.bots.find((b) => b.name === 'bot-a')?.sessions.map((s) => s.title), ['幫我查天氣', '轉來的事'])
+})

@@ -13,6 +13,7 @@ import type {
   TreeBot,
   TreeItem,
   TreeWorker,
+  TreeSession,
   TreeWorkspace,
   UnreadWorkspace,
   MemoryData,
@@ -26,8 +27,10 @@ import type {
 import {
   countMessages,
   nextCursor,
+  parseDispatchCreator,
   parseWorkerShow,
   parseWorkerList,
+  type ListedWorker,
   parseSentAt,
   roleOf,
   RUNS_PER_AUTOMATION,
@@ -309,7 +312,10 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
         home: home?.rawId ?? null,
         unreadAt: home?.unread ? home.lastActivityAt : null,
         lastActivityAt: Math.max(home?.lastActivityAt ?? 0, sorted[0]?.lastActivityAt ?? 0),
-        items: sorted, loose
+        items: sorted, loose,
+        sessions: (home?.sessions ?? [])
+          .sort((a, b) => (b.since ?? 0) - (a.since ?? 0))
+          .map((x) => ({ id: x.id, title: x.title, agent: x.agent, state: sessionState(x.state), stateAt: x.since }))
       }
     })
   )
@@ -317,7 +323,7 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
   const { workspaces, unreadWorkspaces } = await workspaceLines(ctx, byEnv.get(null) ?? [], byId, botRefs, tree, warnings)
   if (unlocated > 0) warnings.push(`${unlocated} 個 worker 的 workspace 讀不到`)
   const missing: TreeBot[] = unreadable.map((b) => ({
-    name: b.name, agent: b.agent, host: b.host, env: b.env, paused: b.paused, unreadable: true, home: null, unreadAt: null, lastActivityAt: 0, items: [], loose: []
+    name: b.name, agent: b.agent, host: b.host, env: b.env, paused: b.paused, unreadable: true, home: null, unreadAt: null, lastActivityAt: 0, items: [], loose: [], sessions: []
   }))
   return {
     roster: bots.map((b) => b.name),
@@ -330,8 +336,9 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
 }
 
 /**
- * The person's own workspaces that dispatched workers, and the ones that only wait on a reply. `worker-list` names no
- * coordinator, so a worker belongs to the parent of the workspace it runs in, or to that workspace when it has none.
+ * The roots without a bot: each conversation the person opened that Orca still lists, with the workers it dispatched,
+ * and the workspaces that only wait on a reply. A worker whose conversation is not listed belongs to the parent of the
+ * workspace it runs in, or to that workspace when it has none.
  */
 async function workspaceLines(
   ctx: Context,
@@ -342,35 +349,76 @@ async function workspaceLines(
   warnings: string[]
 ): Promise<{ workspaces: TreeWorkspace[]; unreadWorkspaces: UnreadWorkspace[] }> {
   const own = (w: Worktree | undefined): w is Worktree => w !== undefined && w.bot === null && !w.archived
-  const lines = new Map<string, TreeWorkspace>()
+  let listed: ListedWorker[] = []
   try {
-    const listed = parseWorkerList(await ctx.memo('worker-list', () => orcaJson(ctx.env, ['orchestration', 'worker-list', '--limit', '100'])))
-    const mine = listed.filter((w) => !botRefs.has(w.ref)).slice(0, MAX_WORKSPACE_WORKERS)
-    for (const w of mine) {
-      const home = w.workspace ? byId.get(w.workspace) : undefined
-      const coordinator = home?.parent && own(byId.get(home.parent)) ? byId.get(home.parent) : home
-      if (!own(coordinator)) continue
-      const agent = home?.agents.get(w.terminal ?? '')
-      // Without a time a finished worker could never age out.
-      if (!w.live && agent?.since == null) continue
-      // An abandoned worker was fenced by its coordinator, which `outcome` still calls failed; only `state` says a worker failed.
-      const failed = w.state
-      const worker = await tree({ name: coordinator.rawId, env: null, paused: false }, {
-        ref: w.ref, title: `worker ${w.ref}`, agent: w.agent ?? agent?.agentType ?? null, state: failed, startedAt: agent?.since ?? null, settledAt: null, prRef: null
-      }, w.workspace ? (home?.rawId ?? null) : null)
-      const line = lines.get(coordinator.id) ?? { id: coordinator.rawId, name: coordinator.name, repo: coordinator.repo, unreadAt: coordinator.unread ? coordinator.lastActivityAt : null, lastActivityAt: coordinator.lastActivityAt, loose: [] }
-      line.loose.push({ ...worker, terminal: worker.terminal ?? w.terminal, repo: worker.repo ?? home?.repo ?? null, branch: worker.branch ?? home?.branch ?? null })
-      lines.set(coordinator.id, line)
-    }
+    listed = parseWorkerList(await ctx.memo('worker-list', () => orcaJson(ctx.env, ['orchestration', 'worker-list', '--limit', '100'])))
   } catch (e) {
     warnings.push(`orchestration worker-list：${reason(e)}`)
   }
+  // A worker's own conversation is drawn under its coordinator, not as a root.
+  const workerTerminals = new Set(listed.flatMap((w) => (w.terminal ? [w.terminal] : [])))
+  const lines = new Map<string, TreeWorkspace>()
+  const sessionLine = new Map<string, TreeWorkspace>()
+  const unreadShown = new Set<string>()
+  for (const wt of local) {
+    if (!own(wt) || wt.botHome) continue
+    // The workspace's reply that nobody has read goes on its newest conversation only.
+    const sessions = wt.sessions.filter((s) => !workerTerminals.has(s.address)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0))
+    sessions.forEach((s, i) => {
+      const line: TreeWorkspace = {
+        id: wt.rawId, name: wt.name, repo: wt.repo,
+        session: { id: s.id, title: s.title, agent: s.agent, state: sessionState(s.state), stateAt: s.since },
+        unreadAt: i === 0 && wt.unread ? wt.lastActivityAt : null,
+        lastActivityAt: s.since ?? wt.lastActivityAt,
+        loose: []
+      }
+      lines.set(`session:${s.id}`, line)
+      sessionLine.set(s.id, line)
+    })
+    if (sessions.length > 0) unreadShown.add(wt.id)
+  }
+  const creatorOf = async (task: string | null): Promise<string | null> => {
+    if (!task) return null
+    try {
+      // Who dispatched a task never changes.
+      return await ctx.cached(`creator:${task}`, async () => parseDispatchCreator(await orcaJson(ctx.env, ['orchestration', 'dispatch-show', '--task', task])), () => true)
+    } catch {
+      return null
+    }
+  }
+  const mine = listed.filter((w) => !botRefs.has(w.ref)).slice(0, MAX_WORKSPACE_WORKERS)
+  await Promise.all(
+    mine.map(async (w) => {
+      const home = w.workspace ? byId.get(w.workspace) : undefined
+      const agent = home?.agents.get(w.terminal ?? '')
+      // Without a time a finished worker could never age out.
+      if (!w.live && agent?.since == null) return
+      const creator = sessionLine.get((await creatorOf(w.task)) ?? '')
+      const fallback = home?.parent && own(byId.get(home.parent)) ? byId.get(home.parent) : home
+      if (!creator && !own(fallback)) return
+      const coordinatorId = creator?.id ?? (fallback as Worktree).rawId
+      // An abandoned worker was fenced by its coordinator, which `outcome` still calls failed; only `state` says a worker failed.
+      const worker = await tree({ name: coordinatorId, env: null, paused: false }, {
+        ref: w.ref, title: `worker ${w.ref}`, agent: w.agent ?? agent?.agentType ?? null, state: w.state, startedAt: agent?.since ?? null, settledAt: null, prRef: null
+      }, w.workspace ? (home?.rawId ?? null) : null)
+      let line = creator
+      if (!line) {
+        const ws = fallback as Worktree
+        line = lines.get(`workspace:${ws.id}`) ?? { id: ws.rawId, name: ws.name, repo: ws.repo, session: null, unreadAt: ws.unread && !unreadShown.has(ws.id) ? ws.lastActivityAt : null, lastActivityAt: ws.lastActivityAt, loose: [] }
+        lines.set(`workspace:${ws.id}`, line)
+        unreadShown.add(ws.id)
+      }
+      line.loose.push({ ...worker, terminal: worker.terminal ?? w.terminal, repo: worker.repo ?? home?.repo ?? null, branch: worker.branch ?? home?.branch ?? null })
+    })
+  )
   for (const line of lines.values()) line.loose = line.loose.sort((a, b) => (b.stateAt ?? 0) - (a.stateAt ?? 0)).slice(0, LOOSE_WORKERS_SHOWN)
   const unreadWorkspaces = local
-    .filter((w) => own(w) && w.unread && !w.botHome && !lines.has(w.id))
+    .filter((w) => own(w) && w.unread && !w.botHome && !unreadShown.has(w.id))
     .map((w) => ({ id: w.rawId, name: w.name, repo: w.repo, at: w.lastActivityAt }))
   return { workspaces: [...lines.values()], unreadWorkspaces }
 }
+
+const sessionState = (raw: string): TreeSession['state'] => (raw === 'done' ? 'done' : raw === 'blocked' || raw === 'waiting' ? 'waiting' : 'running')
 
 async function loadHandoffs(ctx: Context, bots: BotRow[], warnings: string[]): Promise<Handoff[]> {
   const botOfChat = new Map<string, string>()
