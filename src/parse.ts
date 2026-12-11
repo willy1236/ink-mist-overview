@@ -288,9 +288,12 @@ export function parseSentAt(result: Json): Map<string, number> {
 
 export const countMessages = (result: Json): number => list(result.messages).length
 
-/** Chat ids of `orca bot chats`: an orchestration address `orca_session_id:<chat id>` names one of them. */
-export function parseChatIds(result: Json): string[] {
-  return list(result.chats).map((c) => str(c.id)).filter((id): id is string => id !== null)
+/**
+ * Chat titles of `orca bot chats` by chat id, null when the chat has none. The id is what an orchestration
+ * address `orca_session_id:<chat id>` and a session's `orcaSessionId` name.
+ */
+export function parseChats(result: Json): Map<string, string | null> {
+  return new Map(list(result.chats).flatMap((c): [string, string | null][] => (str(c.id) ? [[str(c.id) as string, str(c.title)]] : [])))
 }
 
 /** The chat to open for a bot: its open home chat, else the most recent open one. */

@@ -34,7 +34,7 @@ import {
   parseSentAt,
   roleOf,
   RUNS_PER_AUTOMATION,
-  parseChatIds,
+  parseChats,
   parseHandoffs,
   parseWorktrees,
   type ParsedWorker,
@@ -125,6 +125,9 @@ async function fetchItems(env: Env, bot: BotRow): Promise<Fetched> {
   return { rows, truncated: true }
 }
 const itemsOf = (ctx: Context, bot: BotRow): Promise<Fetched> => ctx.memo(`items:${bot.name}`, () => fetchItems(ctx.env, bot))
+
+const chatsOf = (ctx: Context, bot: BotRow): Promise<Map<string, string | null>> =>
+  ctx.memo(`chats:${bot.name}`, async () => parseChats(await orcaJson(ctx.env, ['bot', 'chats', '--bot', bot.name, ...reach(bot)])))
 
 const workOf = (ctx: Context, bot: BotRow): Promise<ParsedWorker[]> =>
   ctx.memo(`work:${bot.name}`, async () => parseWorkers(await orcaJson(ctx.env, ['bot', 'work', 'list', '--bot', bot.name, ...reach(bot)]), bot.name))
@@ -307,6 +310,9 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
           .map((w) => tree(bot, { ...w, settledAt: null }, null))
       )
       const sorted = treeItems.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+      // A bot's conversation is titled in its chat, renamed or not. A paused bot's chats are not read; a chat
+      // that failed to load is reported by the handoffs, so either falls back to the title worktree ps gives.
+      const chats = bot.paused || !home?.sessions.length ? new Map<string, string | null>() : await chatsOf(ctx, bot).catch(() => new Map<string, string | null>())
       return {
         name: bot.name, agent: bot.agent, host: bot.host, env: bot.env, paused: bot.paused, unreadable: false,
         home: home?.rawId ?? null,
@@ -315,7 +321,7 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
         items: sorted, loose,
         sessions: (home?.sessions ?? [])
           .sort((a, b) => (b.since ?? 0) - (a.since ?? 0))
-          .map((x) => ({ id: x.id, title: x.title, agent: x.agent, state: sessionState(x.state), stateAt: x.since }))
+          .map((x) => ({ id: x.id, title: chats.get(x.id) ?? x.title, agent: x.agent, state: sessionState(x.state), stateAt: x.since }))
       }
     })
   )
@@ -426,10 +432,7 @@ async function loadHandoffs(ctx: Context, bots: BotRow[], warnings: string[]): P
     // A paused bot receives nothing, so its chats need no lookup.
     bots.filter((b) => !b.paused).map(async (bot) => {
       try {
-        const chats = await ctx.memo(`chats:${bot.name}`, async () =>
-          parseChatIds(await orcaJson(ctx.env, ['bot', 'chats', '--bot', bot.name, ...reach(bot)]))
-        )
-        for (const id of chats) botOfChat.set(id, bot.name)
+        for (const id of (await chatsOf(ctx, bot)).keys()) botOfChat.set(id, bot.name)
       } catch (e) {
         warnings.push(`${bot.name} 的 chats：${reason(e)}`)
       }

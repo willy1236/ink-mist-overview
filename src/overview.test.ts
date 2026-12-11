@@ -349,7 +349,8 @@ test('a conversation the person opened is a root; the workers it dispatched hang
     ] },
     { displayName: 'bot-a', repo: '', path: 'C:/bots/a', worktreeId: 'folder:home-bot-a', lastActivityAt: 0, bot: 'bot-a', botHome: true, agents: [
       agent({ address: 'orca_session_id:b1', orcaSessionId: 'b1', conversationName: 'bot-a', prompt: '幫我查天氣' }),
-      agent({ address: 'orca_session_id:b2', orcaSessionId: 'b2', stateStartedAt: NOW - 120_000, conversationName: 'bot-a', prompt: '——— From: orca_session_id:x ———\nhi', activity: { listed: true, title: '轉來的事' } })
+      agent({ address: 'orca_session_id:b2', orcaSessionId: 'b2', stateStartedAt: NOW - 120_000, conversationName: 'bot-a', prompt: '——— From: orca_session_id:x ———\nhi', activity: { listed: true, title: '轉來的事' } }),
+      agent({ address: 'orca_session_id:b3', orcaSessionId: 'b3', stateStartedAt: NOW - 240_000, conversationName: 'bot-a', prompt: '改' })
     ] },
     { displayName: 'child', repo: 'app', path: 'C:/work/app/child', worktreeId: 'repo-x::C:/work/app/child', parentWorktreeId: 'repo-x::C:/work/app', lastActivityAt: 0, bot: null, botHome: false, agents: [
       agent({ address: 'term_w', orcaSessionId: 's-worker', state: 'working', conversationName: 'worker 的對話' })
@@ -359,7 +360,9 @@ test('a conversation the person opened is a root; the workers it dispatched hang
     { dispatchId: 'ctx_w', taskId: 'task_w', state: 'ready', liveness: 'live', agent: 'codex', terminal: 'term_w', workspace: 'repo-x::C:/work/app/child' }
   ] } })
   const creator = JSON.stringify({ ok: true, result: { dispatch: { id: 'ctx_w', creator_orca_session_id: 's-old' } } })
+  const chats = JSON.stringify({ ok: true, result: { bot: 'bot-a', chats: [{ id: 'b1', title: null }, { id: 'b3', title: '規劃無人值守模式' }] } })
   const overview = createOverview(fakeEnv({
+    'orca bot chats --bot bot-a': ok(chats),
     'orca worktree ps': ok(ps), 'orca orchestration worker-list': ok(workers), 'orca orchestration dispatch-show --task task_w': ok(creator),
     'orca orchestration worker-show': ok(JSON.stringify({ ok: true, result: { workspace: 'repo-x::C:/work/app/child', terminal: 'term_w' } }))
   }))
@@ -370,6 +373,7 @@ test('a conversation the person opened is a root; the workers it dispatched hang
     ['舊對話', 'done', false, ['ctx_w']]
   ])
   assert.deepEqual(d?.unreadWorkspaces, [], 'the unread reply is on the newest conversation')
-  // A bot's conversations are named after the bot, so they go by their prompt, or Orca's title for a relayed one.
-  assert.deepEqual(d?.bots.find((b) => b.name === 'bot-a')?.sessions.map((s) => s.title), ['幫我查天氣', '轉來的事'])
+  // A bot's conversation goes by its chat's title; worktree ps names it after the bot, so without a chat title
+  // it goes by its prompt, or Orca's title for a relayed one.
+  assert.deepEqual(d?.bots.find((b) => b.name === 'bot-a')?.sessions.map((s) => s.title), ['幫我查天氣', '轉來的事', '規劃無人值守模式'])
 })

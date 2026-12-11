@@ -4,7 +4,7 @@ import {
   describeSchedule,
   parseAutomations,
   parseBots,
-  parseChatIds,
+  parseChats,
   parseHandoffs,
   parseSentAt,
   parseWorkerList,
@@ -154,7 +154,7 @@ test('items keep the workers and PRs they link, and the question they wait on', 
 })
 
 test('chats, worktrees and bot-to-bot mail', () => {
-  assert.deepEqual(parseChatIds(unwrapEnvelope(fixture('bot-chats-bot-a.json'))), ['chat-bot-a-1', 'chat-bot-a-2'])
+  assert.deepEqual([...parseChats(unwrapEnvelope(fixture('bot-chats-bot-a.json')))], [['chat-bot-a-1', 'chat 0'], ['chat-bot-a-2', 'chat 1']])
   const { worktrees, truncated } = parseWorktrees(unwrapEnvelope(fixture('worktree-ps.json')))
   assert.equal(truncated, false)
   // Keyed by the unique id, normalised: two workspaces may share a display name.
