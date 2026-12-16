@@ -11,6 +11,8 @@ const worker = (over: Partial<TreeWorker> = {}): TreeWorker => ({
 const item = (over: Partial<TreeItem> = {}): TreeItem => ({
   number: 1, title: 'an item', status: 'in_progress', stale: false, lastActivityAt: NOW, asking: null, prs: [], workers: [], ...over
 })
+/** An item with a worker to show, so it is drawn whether idle items are or not. */
+const busy = (over: Partial<TreeItem> = {}): TreeItem => item({ workers: [worker({ startedAt: NOW - 3600_000 })], ...over })
 const bot = (name: string, over: Partial<TreeBot> = {}): TreeBot => ({
   name, agent: 'claude', host: 'local', env: null, paused: false, unreadable: false, home: null, unreadAt: null, lastActivityAt: 0, items: [], loose: [], sessions: [], ...over
 })
@@ -59,7 +61,7 @@ test('the platform lists everything that waits on the person, the longest wait f
 })
 
 test('a workspace that waits on a reply but dispatched nothing is on the platform only', () => {
-  const s = snap([bot('bot-a', { items: [item()] })])
+  const s = snap([bot('bot-a', { items: [busy()] })])
   if (s.dispatch.data) s.dispatch.data.unreadWorkspaces = [{ id: 'w1', name: 'quant', repo: 'r', at: NOW - 40 * 60_000 }]
   const v = buildView(s, NOW)
   assert.deepEqual(v.platform.map((p) => [p.who, p.title, p.age]), [['quant', '回覆了你', '40m']])
@@ -76,7 +78,7 @@ test('an unread bot line has an amber start with the time since, and its chat as
 })
 
 test('workspaces are lines of their own: square start, grey route, only loose workers; one without workers is not drawn', () => {
-  const v = buildView(snap([bot('bot-a', { items: [item()], lastActivityAt: NOW - 3600_000 })], [], {}, [space('feat/x', { loose: [worker()] }), space('idle')]), NOW)
+  const v = buildView(snap([bot('bot-a', { items: [busy()], lastActivityAt: NOW - 3600_000 })], [], {}, [space('feat/x', { loose: [worker()] }), space('idle')]), NOW)
   assert.deepEqual(v.lines.map((l) => [l.kind, l.id]), [['workspace', 'workspace:ws-feat/x'], ['bot', 'bot:bot-a']].reverse().reverse())
   const line = v.lines.find((l) => l.kind === 'workspace')
   const glyphs = line?.shapes.filter((s) => s.type === 'glyph') ?? []
@@ -140,6 +142,15 @@ test('a tab holds its items, and each level is indented further than the one abo
   const indents = rows.map((r) => ('indent' in r ? r.indent : 0))
   assert.ok(indents[0] < indents[1] && indents[1] < indents[2], 'tab, then its item, then the item\'s worker')
   assert.equal(indents[3], indents[1], 'a worker of the tab itself sits beside its items')
+})
+
+test('an idle item, waiting on nobody with no worker to show, is drawn grey only in the lines that ask for it', () => {
+  const v = buildView(snap([bot('bot-a', { items: [busy(), item({ number: 2, title: 'idle' })] })]), NOW)
+  const titles = (lines: typeof v.lines) => lines[0].rows.flatMap((r) => (r.kind === 'item' ? [[r.title, r.idle]] : []))
+  assert.deepEqual(titles(v.lines), [['an item', false]])
+  assert.deepEqual(titles(v.linesWithIdle), [['an item', false], ['idle', true]])
+  assert.equal(v.linesWithIdle[0].shapes.some((g) => g.type === 'glyph' && g.glyph === 'item' && g.color === 'var(--neutral-line)'), true)
+  assert.equal(buildView(snap([bot('bot-b', { items: [item()] })]), NOW).lines.length, 0, 'a bot with only idle items has no line')
 })
 
 test('a worker names its workspace, unless the line already stands for it', () => {
@@ -209,20 +220,20 @@ test('a bot with nothing to draw or a paused one has no line; an unreadable one 
 
 test('an unhandled question or handoff is a dashed branch to the other bot, in its route colour, with the time since it was sent', () => {
   const h = (over: Partial<Handoff>): Handoff => ({ id: 'm', type: 'question', from: 'bot-a', to: 'bot-b', subject: '派工架構視圖', handled: false, createdAt: NOW - 6 * 60_000, ...over })
-  const bots = [bot('bot-a', { items: [item()] }), bot('bot-b', { items: [item({ number: 2 })] })]
+  const bots = [bot('bot-a', { items: [busy()] }), bot('bot-b', { items: [busy({ number: 2 })] })]
   const v = buildView(snap(bots, [h({}), h({ id: 'm2', handled: true }), h({ id: 'm3', type: 'status' })]), NOW)
   const star = v.lines.find((l) => l.id === 'bot:bot-a')
   const transfers = star?.rows.filter((r) => r.kind === 'handoff') ?? []
   assert.equal(transfers.length, 1)
   assert.deepEqual(transfers[0].kind === 'handoff' && [transfers[0].what, transfers[0].color, transfers[0].age], ['問', 'var(--l2)', '6m'])
   assert.equal(star?.shapes.some((s) => s.type === 'path' && s.dash === '3 3'), true)
-  const stranger = buildView(snap([bot('bot-a', { items: [item()] })], [h({ type: 'handoff', to: '外人' })]), NOW)
+  const stranger = buildView(snap([bot('bot-a', { items: [busy()] })], [h({ type: 'handoff', to: '外人' })]), NOW)
   const row = stranger.lines[0].rows.find((r) => r.kind === 'handoff')
   assert.deepEqual(row?.kind === 'handoff' && [row.what, row.color], ['交辦', 'var(--neutral-line)'])
 })
 
 test('a bot keeps its colour by its place in the full list, whoever is idle', () => {
-  const v = buildView(snap([bot('b', { items: [item()] })], [], {}, [], ['a', 'b']), NOW)
+  const v = buildView(snap([bot('b', { items: [busy()] })], [], {}, [], ['a', 'b']), NOW)
   const start = v.lines[0].shapes.find((s) => s.type === 'glyph' && s.glyph === 'terminus')
   assert.equal(start?.type === 'glyph' && start.color, 'var(--l2)')
 })

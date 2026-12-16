@@ -54,7 +54,8 @@ export type MapRow =
       /** A conversation's own state; null for a bot or a workspace. */
       session: { lamp: 'run' | 'wait' | 'done'; text: string; age: string; tag: Tag | null } | null
     }
-  | { kind: 'item'; indent: number; title: string; age: string | null; tooltip: string; action: Action }
+  /** An idle item waits on nobody and has no worker to show. */
+  | { kind: 'item'; indent: number; idle: boolean; title: string; age: string | null; tooltip: string; action: Action }
   /** A bot's open conversation; its state is drawn on the trunk, its items and workers under it. */
   | { kind: 'tab'; indent: number; title: string; stateText: string; age: string; waiting: boolean; done: boolean; tag: Tag | null; tooltip: string; action: Action }
   | { kind: 'worker'; indent: number; label: string; agent: string | null; place: string | null; stateText: string; stateTone: 'wait' | 'bad' | null; age: string; waiting: boolean; done: boolean; tag: Tag | null; pr: Pr | null; title: string; action: Action }
@@ -86,6 +87,8 @@ export type ViewModel = {
   platform: PlatformRow[]
   /** Newest activity first; the panel moves the workspaces after the bots when the viewer asks for it. */
   lines: Line[]
+  /** The same lines with the idle items drawn grey, for a viewer who asks to see them. */
+  linesWithIdle: Line[]
   memory: MemoryGroup[]
   quota: { columns: string[]; lines: QuotaLine[] } | null
   schedule: { stops: Stop[]; more: { count: number; title: string } | null }
@@ -208,12 +211,18 @@ const draw = (ws: TreeWorker[], now: number): Drawn[] =>
     .map((worker) => ({ worker, lamp: lampOf(worker) }))
     .sort((a, b) => LAMP_RANK[a.lamp] - LAMP_RANK[b.lamp] || ended(b.worker) - ended(a.worker))
 
-/** An item is drawn when it waits on the person, or is not stale; a stale one with nothing recent under it is not. */
-function drawnItems(list: TreeItem[], now: number): DrawnItem[] {
+const isIdle = (d: DrawnItem): boolean => d.item !== null && d.item.status !== 'needs_you' && d.workers.length === 0
+
+/**
+ * An item is drawn when it waits on the person, or is not stale; a stale one with nothing recent under it is not.
+ * An idle one is drawn only when the viewer asks for it.
+ */
+function drawnItems(list: TreeItem[], now: number, idle: boolean): DrawnItem[] {
   const items: DrawnItem[] = []
   for (const item of list) {
     if (item.stale && item.status !== 'needs_you') continue
-    items.push({ item, workers: draw(item.workers, now) })
+    const d = { item, workers: draw(item.workers, now) }
+    if (idle || !isIdle(d)) items.push(d)
   }
   const urgency = (d: DrawnItem): number =>
     d.item?.status === 'needs_you' ? -1 : Math.min(...d.workers.map((w) => LAMP_RANK[w.lamp]), 4)
@@ -359,16 +368,18 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
       if (waiting) {
         c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title: d.item.title, quiet: false, age: duration(now - d.item.lastActivityAt), since: d.item.lastActivityAt, tooltip: `${d.item.title} · ${who.openText}`, action: open })
       }
+      const idle = isIdle(d)
       rows.push({
         kind: 'item',
         indent: textX(depth),
+        idle,
         title: d.item.title,
         age: waiting ? duration(now - d.item.lastActivityAt) : null,
         tooltip: `item · ${d.item.title} · ${who.openText}`,
         action: open
       })
       if (depth > 1) link(depth, parentY, itemY)
-      stations.push(glyph(waiting ? 'itemWaiting' : 'item', glyphX(depth), itemY, who.color))
+      stations.push(glyph(waiting ? 'itemWaiting' : 'item', glyphX(depth), itemY, idle ? NEUTRAL : who.color))
       y += H.row
       if (depth === 1) lastY = itemY
       at = itemY
@@ -433,11 +444,11 @@ function sessionRow(who: Who, s: TreeSession, now: number, c: Counters, title = 
   return { lamp: 'done', text: '完成', age, tag: null }
 }
 
-function botWho(bot: TreeBot, roster: string[], handoffs: Handoff[], now: number): Who | null {
-  const items = bot.unreadable || bot.paused ? [] : drawnItems(bot.items, now)
+function botWho(bot: TreeBot, roster: string[], handoffs: Handoff[], now: number, idle: boolean): Who | null {
+  const items = bot.unreadable || bot.paused ? [] : drawnItems(bot.items, now, idle)
   const loose = bot.unreadable || bot.paused ? [] : draw(bot.loose, now)
   const asks = bot.paused ? [] : asksOf(bot, handoffs)
-  const sessions = bot.unreadable ? [] : bot.sessions.map((t: TreeTab): DrawnTab => ({ tab: t, items: bot.paused ? [] : drawnItems(t.items, now), workers: bot.paused ? [] : draw(t.workers, now) }))
+  const sessions = bot.unreadable ? [] : bot.sessions.map((t: TreeTab): DrawnTab => ({ tab: t, items: bot.paused ? [] : drawnItems(t.items, now, idle), workers: bot.paused ? [] : draw(t.workers, now) }))
   if (!bot.unreadable && items.length === 0 && loose.length === 0 && asks.length === 0 && sessions.length === 0 && bot.unreadAt === null) return null
   return {
     name: bot.name,
@@ -513,21 +524,24 @@ export function buildView(s: Snapshot, now: number): ViewModel {
   const c: Counters = { run: 0, bad: 0, platform: [] }
   const envOf = (name: string): string | null => dispatch?.bots.find((b) => b.name === name)?.env ?? null
 
-  const lines: Line[] = []
   const bots = dispatch?.bots ?? []
-  const whos: [Who, string][] = [
-    ...bots.flatMap((b): [Who, string][] => {
-      const who = botWho(b, roster, handoffs, now)
-      return who ? [[who, `bot:${b.name}`]] : []
-    }),
-    ...(dispatch?.workspaces ?? []).flatMap((w): [Who, string][] => {
-      const who = workspaceWho(w, now)
-      return who ? [[who, w.session ? `session:${w.session.id}` : `workspace:${w.id}`]] : []
-    })
-  ]
-  // Lines hold bots in list order and workspaces after them; equal activity keeps that order.
-  for (const [who, id] of whos) lines.push(drawLine(who, id, roster, envOf, now, c))
-  lines.sort((a, b) => b.activityAt - a.activityAt)
+  // An idle item counts for nothing and waits on nobody, so the counters come from the lines without them.
+  const map = (idle: boolean, counters: Counters): Line[] => {
+    const whos: [Who, string][] = [
+      ...bots.flatMap((b): [Who, string][] => {
+        const who = botWho(b, roster, handoffs, now, idle)
+        return who ? [[who, `bot:${b.name}`]] : []
+      }),
+      ...(dispatch?.workspaces ?? []).flatMap((w): [Who, string][] => {
+        const who = workspaceWho(w, now)
+        return who ? [[who, w.session ? `session:${w.session.id}` : `workspace:${w.id}`]] : []
+      })
+    ]
+    // Lines hold bots in list order and workspaces after them; equal activity keeps that order.
+    return whos.map(([who, id]) => drawLine(who, id, roster, envOf, now, counters)).sort((a, b) => b.activityAt - a.activityAt)
+  }
+  const lines = map(false, c)
+  const linesWithIdle = map(true, { run: 0, bad: 0, platform: [] })
   for (const w of dispatch?.unreadWorkspaces ?? []) {
     c.platform.push({ who: w.name, color: null, title: '回覆了你', quiet: true, age: duration(now - w.at), since: w.at, tooltip: `開啟工作區 ${w.name} · 回覆了你，還沒讀`, action: { type: 'workspace', workspace: w.id } })
   }
@@ -546,6 +560,7 @@ export function buildView(s: Snapshot, now: number): ViewModel {
     counts: { wait: platform.length, bad: c.bad + failedRuns.length, run: c.run },
     platform,
     lines,
+    linesWithIdle,
     memory: memoryView(s.memory.data?.files ?? [], roster, now),
     quota,
     schedule: scheduleView(automations, now),
