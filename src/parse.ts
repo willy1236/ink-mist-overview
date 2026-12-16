@@ -68,7 +68,8 @@ function parseLinks(links: unknown): { workers: LinkedWorker[]; prs: PrRef[] } {
   for (const l of list(links)) {
     if (l.kind === 'dispatch') {
       workers.push({
-        ref: str(l.ref),
+        // A re-dispatched link keeps its first ref; the work list and worker-show know it by the latest.
+        ref: str(l.latest) ?? str(l.ref),
         title: str(l.title) ?? str(l.ref) ?? '(worker)',
         agent: str(l.agent),
         state: str(l.state) ?? 'unknown',
@@ -207,6 +208,8 @@ export type ParsedWorker = {
   startedAt: number | null
   prRef: PrRef | null
   ref: string | null
+  /** The title of the bot's chat that dispatched it; null when Orca does not say. */
+  source: string | null
 }
 
 export function parseWorkers(result: Json, bot: string): ParsedWorker[] {
@@ -218,7 +221,8 @@ export function parseWorkers(result: Json, bot: string): ParsedWorker[] {
     workspace: str(w.workspace),
     startedAt: num(w.startedAt),
     prRef: parsePrRef(w.pr),
-    ref: str(w.dispatchId)
+    ref: str(w.dispatchId),
+    source: isObject(w.source) ? str(w.source.title) : null
   }))
 }
 

@@ -92,6 +92,12 @@
   .pr.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
   .state-wait { color: var(--wait); font-weight: 600; } .state-bad { color: var(--bad); font-weight: 600; }
   .row.done .node .t { color: var(--muted-fg); }
+  .row.tab .node .t { font-weight: 600; }
+  .row.item .node .t { color: var(--muted-fg); }
+  .row .node .t.task { flex: 0 1 auto; }
+  .row .node .t.task.named { min-width: 6em; }
+  .agent { font-size: 11px; color: var(--muted-fg); flex: none; }
+  .place { flex: 0 6 auto; min-width: 3em; font-size: 11px; color: var(--muted-fg); padding: 0 5px; border-radius: 4px; background: var(--surface); }
   .flash { animation: flash 1.2s ease-out; border-radius: 5px; }
   @keyframes flash { from { background: color-mix(in srgb, var(--ring) 30%, transparent); } to { background: transparent; } }
   @media (prefers-reduced-motion: reduce) { .flash { animation: none; background: color-mix(in srgb, var(--ring) 18%, transparent); } }
@@ -195,13 +201,15 @@
   // Every string that came from outside (names, titles, file paths, subjects) goes through esc().
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const $ = (id) => document.getElementById(id)
-  const X = { trunk: 9, lamp: 30, l0: 26, l0Lamp: 38, l1: 22, l2: 44 }
+  const X = { l0: 26, l0Lamp: 38 }
 
   // Glyphs shared by the map and the legend, so the legend can never drift from what the map draws.
   const G = {
     terminus: (x, y, c, unread) => `<circle cx="${x}" cy="${y}" r="6.5" fill="${unread ? 'var(--wait-fill)' : 'var(--bg)'}" stroke="${c}" stroke-width="3"/>`,
     workspace: (x, y, c, unread) => `<rect x="${x - 6.5}" y="${y - 6.5}" width="13" height="13" rx="3" fill="${unread ? 'var(--wait-fill)' : 'var(--bg)'}" stroke="${c}" stroke-width="3"/>`,
     wait: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--wait-fill)"/>`,
+    item: (x, y, c) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" fill="var(--bg)" stroke="${c}" stroke-width="2"/>`,
+    itemWaiting: (x, y) => `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" rx="2" fill="var(--wait-fill)" stroke="var(--bg)" stroke-width="1.5"/>`,
     station: (x, y, c) => `<rect x="${x - 1.5}" y="${y - 1.75}" width="9" height="3.5" rx="1.75" fill="${c}"/>`,
     waiting: (x, y) => `<circle cx="${x}" cy="${y}" r="6" fill="var(--wait-fill)" stroke="var(--bg)" stroke-width="2"/>`,
     run: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--run)"/>`,
@@ -237,14 +245,18 @@
       return `<div class="row bot ${s && s.lamp === 'done' ? 'done' : ''}" ${s && s.tag ? `data-state="${s.tag}"` : ''} style="padding-left:${s ? X.l0Lamp : X.l0}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t">${esc(r.name)}</span>${r.badge ? `<span class="badge" title="${esc(r.badge)}">${esc(r.badge)}</span>` : ''}${st}${r.failed ? '<span class="state-bad tag">讀取失敗</span>' : ''}</button>${time}</div>`
     }
     if (r.kind === 'item') {
-      return `<div class="row" style="padding-left:${X.l1}px"><button class="node" title="${esc(r.tooltip)}" ${act(r.action)}><span class="t">${esc(r.title)}</span></button>${r.age ? `<span class="time num wait" title="等你 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`
+      return `<div class="row item" style="padding-left:${r.indent}px"><button class="node" title="${esc(r.tooltip)}" ${act(r.action)}><span class="t">${esc(r.title)}</span></button>${r.age ? `<span class="time num wait" title="等你 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`
+    }
+    if (r.kind === 'tab') {
+      const st = r.stateText ? `<span class="${r.waiting ? 'state-wait' : 'dim'} tag">${esc(r.stateText)}</span>` : ''
+      return `<div class="row tab ${r.done ? 'done' : ''}" ${r.tag ? `data-state="${r.tag}"` : ''} style="padding-left:${r.indent}px"><button class="node" title="${esc(r.tooltip)}" ${act(r.action)}><span class="t">${esc(r.title)}</span>${st}</button><span class="time num ${r.waiting ? 'wait' : ''}">${esc(r.age)}</span></div>`
     }
     if (r.kind === 'worker') {
       const st = r.stateText ? `<span class="${r.stateTone === 'wait' ? 'state-wait' : 'state-bad'} tag">${esc(r.stateText)}</span>` : ''
       const pr = r.pr ? (r.pr.action ? `<button class="pr tag ${r.pr.tone === 'bad' ? 'bad' : ''}" title="在 GitHub 開啟" ${act(r.pr.action)}>${esc(r.pr.label)}</button>` : `<span class="pr tag ${r.pr.tone === 'bad' ? 'bad' : ''}">${esc(r.pr.label)}</span>`) : ''
-      return `<div class="row ${r.done ? 'done' : ''}" ${r.tag ? `data-state="${r.tag}"` : ''} style="padding-left:${X.l2}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t dim">${esc(r.label)}</span>${st}</button>${pr}<span class="time num ${r.waiting ? 'wait' : ''}">${esc(r.age)}</span></div>`
+      return `<div class="row ${r.done ? 'done' : ''}" ${r.tag ? `data-state="${r.tag}"` : ''} style="padding-left:${r.indent}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t task${r.agent ? ' named' : ''}">${esc(r.label)}</span>${r.agent ? `<span class="agent">${esc(r.agent)}</span>` : ''}${r.place ? `<span class="t place">${esc(r.place)}</span>` : ''}${st}</button>${pr}<span class="time num ${r.waiting ? 'wait' : ''}">${esc(r.age)}</span></div>`
     }
-    return `<div class="row" style="padding-left:${X.l2}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t who" style="color:${r.color}">${esc(r.to)}</span><span class="t dim">${esc(r.what)} · ${esc(r.subject)}</span></button>${r.age ? `<span class="time num" title="等對方回覆 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`
+    return `<div class="row" style="padding-left:${r.indent}px"><button class="node" title="${esc(r.title)}" ${act(r.action)}><span class="t who" style="color:${r.color}">${esc(r.to)}</span><span class="t dim">${esc(r.what)} · ${esc(r.subject)}</span></button>${r.age ? `<span class="time num" title="等對方回覆 ${esc(r.age)}">${esc(r.age)}</span>` : ''}</div>`
   }
 
   const lineHtml = (l) => `<div class="line"><svg class="lines" width="100%" height="${l.height}" aria-hidden="true">${l.shapes.map(shape).join('')}</svg>${l.rows.map(rowHtml).join('')}</div>`
@@ -347,8 +359,11 @@
       lg(G.terminus(8, 7, c), 'bot'),
       lg(G.workspace(8, 7, 'var(--neutral-line)'), '你的工作區（它派了 worker）'),
       lg(G.terminus(8, 7, c, true), 'bot 或工作區回覆了你，還沒讀'),
-      lg(`<path d="M5 0 V14" stroke="${c}" stroke-width="3.5"/>` + G.station(5, 7, c), 'item'),
-      lg(G.waiting(8, 7), 'item 在等你'),
+      lg(`<path d="M5 0 V14" stroke="${c}" stroke-width="3.5"/>` + G.station(5, 7, c), 'bot 的對話分頁'),
+      lg(`<path d="M8 0 V14" stroke="${c}" stroke-width="3.5"/>` + G.run(8, 7), '對話分頁執行中'),
+      lg(G.waiting(8, 7), '對話分頁在等你'),
+      lg(G.item(8, 7, c), 'item'),
+      lg(G.itemWaiting(8, 7), 'item 在等你'),
       lg(G.wait(8, 7), 'worker 在等你回應或核准'),
       lg(G.run(8, 7), 'worker 執行中'),
       lg(G.bad(8, 7), 'worker 失敗'),

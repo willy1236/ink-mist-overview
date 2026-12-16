@@ -6,7 +6,7 @@ import { buildView, duration, lampOf, scheduleTime, waitText, type MapRow } from
 
 const worker = (over: Partial<TreeWorker> = {}): TreeWorker => ({
   ref: 'ctx_1', title: 'w', agent: 'claude', role: null, state: 'running', waitingFor: null, rawState: 'working', startedAt: NOW - 12 * 60_000, stateAt: null,
-  finishedAt: null, workspace: 'ws', terminal: 'term_1', repo: 'r', branch: 'b', pr: null, ...over
+  finishedAt: null, workspace: 'ws', place: 'ws name', terminal: 'term_1', repo: 'r', branch: 'b', pr: null, ...over
 })
 const item = (over: Partial<TreeItem> = {}): TreeItem => ({
   number: 1, title: 'an item', status: 'in_progress', stale: false, lastActivityAt: NOW, asking: null, prs: [], workers: [], ...over
@@ -40,11 +40,11 @@ test('a bot is one line: a station per item, a branch per worker, the loose work
   assert.equal(height, 32 + 26 * 4)
   assert.equal(shapes[0].type === 'path' && shapes[0].width, 3.5, 'the trunk is drawn first so stations sit on it')
   assert.deepEqual(shapes.filter((s) => s.type === 'path').length, 4, 'the trunk and one branch per worker')
-  assert.deepEqual(shapes.filter((s) => s.type === 'glyph').map((s) => s.type === 'glyph' && s.glyph), ['run', 'station', 'run', 'done', 'terminus'])
+  assert.deepEqual(shapes.filter((s) => s.type === 'glyph').map((s) => s.type === 'glyph' && s.glyph), ['run', 'item', 'run', 'done', 'terminus'])
 })
 
 test('the platform lists everything that waits on the person, the longest wait first', () => {
-  const waiting = worker({ state: 'waiting', waitingFor: 'permission prompt (via hook)', role: '審查', agent: 'codex', stateAt: NOW - 4 * 60_000 })
+  const waiting = worker({ title: '', state: 'waiting', waitingFor: 'permission prompt (via hook)', role: '審查', agent: 'codex', stateAt: NOW - 4 * 60_000 })
   const star = bot('bot-a', { unreadAt: NOW - 2 * 60_000, items: [item({ title: 'v2 不放行', status: 'needs_you', lastActivityAt: NOW - 25 * 60_000 })] })
   const mist = space('feat/lint', { loose: [waiting] })
   const v = buildView(snap([star], [], {}, [mist]), NOW)
@@ -105,19 +105,47 @@ test('a conversation the person opened is a root of its own, workers or not: run
   assert.deepEqual(v.lines.map((l) => l.shapes.find((g) => g.type === 'glyph' && g.y === 16 && g.x !== 9)).map((g) => g?.type === 'glyph' && g.glyph), ['run', 'wait', 'done'])
 })
 
-test('the open conversations of a bot are rows under its start: running counts, waiting is on the platform in the bot colour, finished is grey', () => {
+test('the open conversations of a bot are stations on its trunk: running counts, waiting is on the platform in the bot colour, finished is grey', () => {
   const v = buildView(snap([bot('bot-a', { sessions: [
-    { id: 'a', title: 'chat a', agent: 'claude', state: 'running', stateAt: NOW - 60_000 },
-    { id: 'b', title: 'chat b', agent: 'claude', state: 'waiting', stateAt: NOW - 120_000 },
-    { id: 'c', title: 'chat c', agent: 'claude', state: 'done', stateAt: NOW - 3 * 3600_000 }
+    { id: 'a', title: 'chat a', agent: 'claude', state: 'running', stateAt: NOW - 60_000, items: [], workers: [] },
+    { id: 'b', title: 'chat b', agent: 'claude', state: 'waiting', stateAt: NOW - 120_000, items: [], workers: [] },
+    { id: 'c', title: 'chat c', agent: 'claude', state: 'done', stateAt: NOW - 3 * 3600_000, items: [], workers: [] }
   ] })]), NOW)
-  const rows = rowsOf(v).filter((r) => r.kind === 'worker')
-  assert.deepEqual(rows.map((r) => r.kind === 'worker' && [r.label, r.tag, r.waiting, r.done, r.age]), [
+  const rows = rowsOf(v).filter((r) => r.kind === 'tab')
+  assert.deepEqual(rows.map((r) => r.kind === 'tab' && [r.title, r.tag, r.waiting, r.done, r.age]), [
     ['chat a', 'run', false, false, '1m'], ['chat b', null, true, false, '2m'], ['chat c', null, false, true, '3h']
   ])
-  assert.deepEqual(rows[0].kind === 'worker' && rows[0].action, { type: 'bot', name: 'bot-a', env: null })
+  assert.deepEqual(rows[0].kind === 'tab' && rows[0].action, { type: 'bot', name: 'bot-a', env: null, chat: 'a' }, 'a tab opens its own chat')
+  assert.deepEqual(v.platform[0].action, { type: 'bot', name: 'bot-a', env: null, chat: 'b' })
+  assert.deepEqual(v.lines[0].shapes.flatMap((g) => (g.type === 'glyph' && g.x === 9 && g.glyph !== 'terminus' ? [g.glyph] : [])), ['run', 'waiting', 'station'])
   assert.deepEqual(v.counts, { wait: 1, bad: 0, run: 1 })
   assert.deepEqual(v.platform.map((p) => [p.who, p.title, p.color]), [['bot-a', 'chat b', 'var(--l1)']])
+})
+
+test('a bot conversation holds the workers it dispatched; workers of a closed conversation stay on the bot', () => {
+  const v = buildView(snap([bot('bot-a', {
+    loose: [worker({ title: 'orphan' })],
+    sessions: [{ id: 'a', title: 'chat a', agent: 'claude', state: 'done', stateAt: NOW - 60_000, items: [], workers: [worker({ title: 'mine' })] }]
+  })]), NOW)
+  const rows = rowsOf(v)
+  assert.deepEqual(rows.map((r) => (r.kind === 'worker' ? `worker:${r.title.split(' · ')[0]}` : r.kind)), ['start', 'worker:orphan', 'tab', 'worker:mine'])
+})
+
+test('a tab holds its items, and each level is indented further than the one above', () => {
+  const v = buildView(snap([bot('bot-a', { sessions: [
+    { id: 'a', title: 'chat a', agent: 'claude', state: 'done', stateAt: NOW - 60_000, items: [item({ workers: [worker()] })], workers: [worker({ ref: 'x' })] }
+  ] })]), NOW)
+  const rows = rowsOf(v).slice(1)
+  assert.deepEqual(rows.map((r) => r.kind), ['tab', 'item', 'worker', 'worker'])
+  const indents = rows.map((r) => ('indent' in r ? r.indent : 0))
+  assert.ok(indents[0] < indents[1] && indents[1] < indents[2], 'tab, then its item, then the item\'s worker')
+  assert.equal(indents[3], indents[1], 'a worker of the tab itself sits beside its items')
+})
+
+test('a worker names its workspace, unless the line already stands for it', () => {
+  const v = buildView(snap([bot('bot-a', { loose: [worker()] })], [], {}, [space('x', { id: 'ws', loose: [worker()] })]), NOW)
+  const places = v.lines.map((l) => l.rows.flatMap((r) => (r.kind === 'worker' ? [r.place] : [])))
+  assert.deepEqual(places, [['ws name'], [null]])
 })
 
 test('lines are ordered by their latest worker activity', () => {
@@ -139,16 +167,18 @@ test('counters: platform rows, failed or stuck workers plus failed schedules, ru
   assert.deepEqual(v.schedule.stops.map((x) => [x.name, x.bad]), [['晨間簡報', true]])
 })
 
-test('a waiting item is the amber station; its chat is the click target', () => {
+test('a waiting item is the amber square; its chat is the click target', () => {
   const v = buildView(snap([bot('bot-a', { env: 'server-1', items: [item({ status: 'needs_you', lastActivityAt: NOW - 25 * 60_000 })] })]), NOW)
   const row = rowsOf(v)[1]
   assert.deepEqual(row.kind === 'item' && [row.age, row.action], ['25m', { type: 'bot', name: 'bot-a', env: 'server-1' }])
-  assert.equal(v.lines[0].shapes.some((s) => s.type === 'glyph' && s.glyph === 'waiting'), true)
+  assert.equal(v.lines[0].shapes.some((s) => s.type === 'glyph' && s.glyph === 'itemWaiting'), true)
 })
 
-test('a worker row says role and agent; only a wait or a failure writes a state word', () => {
+test('a worker row says its task and agent; untitled, role and agent; only a wait or a failure writes a state word', () => {
+  const titled = rowsOf(buildView(snap([bot('bot-a', { loose: [worker({ title: '填入問卷網址並開 PR', role: '實作' })] })]), NOW))[1]
+  assert.deepEqual(titled.kind === 'worker' && [titled.label, titled.agent], ['填入問卷網址並開 PR', 'claude'])
   const v = buildView(snap([bot('bot-a', { items: [item({ workers: [
-    worker({ role: '實作' }), worker({ ref: 'b', agent: 'codex', state: 'waiting', waitingFor: 'permission prompt (via hook)' }), worker({ ref: 'c', state: 'stuck', rawState: 'stalled' }), worker({ ref: 'd', agent: null })] })] })]), NOW)
+    worker({ title: '', role: '實作' }), worker({ title: '', ref: 'b', agent: 'codex', state: 'waiting', waitingFor: 'permission prompt (via hook)' }), worker({ title: '', ref: 'c', state: 'stuck', rawState: 'stalled' }), worker({ title: '', ref: 'd', agent: null })] })] })]), NOW)
   const w = rowsOf(v).filter((r) => r.kind === 'worker')
   // Failures and waits come before the ones that run.
   assert.deepEqual(w.map((r) => r.kind === 'worker' && [r.label, r.stateText]), [
@@ -158,7 +188,7 @@ test('a worker row says role and agent; only a wait or a failure writes a state 
     ['worker', '']
   ])
   // Only what is known is shown: the role alone when no agent is, the bare word only when neither is.
-  const only = buildView(snap([bot('bot-a', { items: [item({ workers: [worker({ role: '審查', agent: null })] })] })]), NOW)
+  const only = buildView(snap([bot('bot-a', { items: [item({ workers: [worker({ title: '', role: '審查', agent: null })] })] })]), NOW)
   assert.equal(rowsOf(only).find((r) => r.kind === 'worker')?.kind === 'worker' && (rowsOf(only)[2] as { label: string }).label, '審查')
   assert.deepEqual(['permission prompt (via hook)', 'Claude asked a question', 'x', null].map(waitText), ['等核准', '等你回答', '等你', '等你'])
 })

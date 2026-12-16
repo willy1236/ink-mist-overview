@@ -2,7 +2,7 @@
 // dispatcher, as rows plus the shapes behind them), the counters, memory changes, quota and schedule.
 // Pure, so the panel only turns this into HTML (DESIGN.md).
 import { DONE_SHOWN_MS } from './model'
-import type { AutomationRow, Handoff, MemoryFile, PrRef, QuotaAccount, QuotaWindow, Snapshot, TreeBot, TreeItem, TreeSession, TreeWorker, TreeWorkspace } from './model'
+import type { AutomationRow, Handoff, MemoryFile, PrRef, QuotaAccount, QuotaWindow, Snapshot, TreeBot, TreeItem, TreeSession, TreeTab, TreeWorker, TreeWorkspace } from './model'
 import type { NavTarget } from './nav'
 
 const MINUTE = 60_000
@@ -35,7 +35,7 @@ export function scheduleTime(ms: number, now: number): string {
 // ---- view model -----------------------------------------------------------------------------
 
 /** The shapes the map and the legend share; the panel draws each from one function, so they cannot drift apart. */
-export type Glyph = 'terminus' | 'workspace' | 'station' | 'waiting' | 'wait' | 'run' | 'bad' | 'stuck' | 'done' | 'transfer'
+export type Glyph = 'terminus' | 'workspace' | 'station' | 'item' | 'itemWaiting' | 'waiting' | 'wait' | 'run' | 'bad' | 'stuck' | 'done' | 'transfer'
 export type Shape =
   | { type: 'path'; d: string; stroke: string; width: number; dash?: string; round?: boolean }
   | { type: 'glyph'; glyph: Glyph; x: number; y: number; color: string | null; unread: boolean }
@@ -54,9 +54,11 @@ export type MapRow =
       /** A conversation's own state; null for a bot or a workspace. */
       session: { lamp: 'run' | 'wait' | 'done'; text: string; age: string; tag: Tag | null } | null
     }
-  | { kind: 'item'; title: string; age: string | null; tooltip: string; action: Action }
-  | { kind: 'worker'; label: string; stateText: string; stateTone: 'wait' | 'bad' | null; age: string; waiting: boolean; done: boolean; tag: Tag | null; pr: Pr | null; title: string; action: Action }
-  | { kind: 'handoff'; to: string; color: string; what: string; subject: string; age: string | null; title: string; action: Action }
+  | { kind: 'item'; indent: number; title: string; age: string | null; tooltip: string; action: Action }
+  /** A bot's open conversation; its state is drawn on the trunk, its items and workers under it. */
+  | { kind: 'tab'; indent: number; title: string; stateText: string; age: string; waiting: boolean; done: boolean; tag: Tag | null; tooltip: string; action: Action }
+  | { kind: 'worker'; indent: number; label: string; agent: string | null; place: string | null; stateText: string; stateTone: 'wait' | 'bad' | null; age: string; waiting: boolean; done: boolean; tag: Tag | null; pr: Pr | null; title: string; action: Action }
+  | { kind: 'handoff'; indent: number; to: string; color: string; what: string; subject: string; age: string | null; title: string; action: Action }
 
 /** One dispatcher's route: a bot or a workspace of the person's own. */
 export type Line = { id: string; kind: 'bot' | 'workspace'; activityAt: number; rows: MapRow[]; shapes: Shape[]; height: number }
@@ -197,6 +199,7 @@ const LAMP_RANK: Record<Lamp, number> = { bad: 0, stuck: 1, wait: 1, run: 2, don
 
 type Drawn = { worker: TreeWorker; lamp: Lamp }
 type DrawnItem = { item: TreeItem | null; workers: Drawn[] }
+type DrawnTab = { tab: TreeSession; items: DrawnItem[]; workers: Drawn[] }
 
 const keepWorker = (w: TreeWorker, now: number): boolean => w.state !== 'done' || now - ended(w) < DONE_SHOWN_MS
 const draw = (ws: TreeWorker[], now: number): Drawn[] =>
@@ -206,9 +209,9 @@ const draw = (ws: TreeWorker[], now: number): Drawn[] =>
     .sort((a, b) => LAMP_RANK[a.lamp] - LAMP_RANK[b.lamp] || ended(b.worker) - ended(a.worker))
 
 /** An item is drawn when it waits on the person, or is not stale; a stale one with nothing recent under it is not. */
-function drawnItems(bot: TreeBot, now: number): DrawnItem[] {
+function drawnItems(list: TreeItem[], now: number): DrawnItem[] {
   const items: DrawnItem[] = []
-  for (const item of bot.items) {
+  for (const item of list) {
     if (item.stale && item.status !== 'needs_you') continue
     items.push({ item, workers: draw(item.workers, now) })
   }
@@ -222,7 +225,15 @@ const asksOf = (bot: TreeBot, handoffs: Handoff[]): Handoff[] =>
 
 // ---- the map --------------------------------------------------------------------------------
 
-const X = { trunk: 9, lamp: 30, rootLamp: 26 }
+const X = { trunk: 9, rootLamp: 26 }
+/**
+ * Depth 1 sits on the trunk; each deeper node hangs off a guide line under its parent's title. Its glyph is at
+ * `glyphX`, its text at `textX`, and its own children's guide at `guideX`.
+ */
+const STEP = 20
+const glyphX = (depth: number): number => X.trunk + (depth - 1) * STEP
+const textX = (depth: number): number => (depth === 1 ? 22 : glyphX(depth) + 14)
+const guideX = (depth: number): number => glyphX(depth) + 12
 const H = { start: 32, row: 26 }
 const COLORS = 4
 const NEUTRAL = 'var(--neutral-line)'
@@ -235,9 +246,9 @@ const lineColor = (roster: string[], name: string): string => {
 
 type Counters = { run: number; bad: number; platform: (PlatformRow & { since: number })[] }
 
-const spur = (fromY: number, toY: number, color: string, dash?: string): Shape => ({
+const spur = (fromX: number, fromY: number, toY: number, toX: number, color: string, dash?: string): Shape => ({
   type: 'path',
-  d: `M${X.trunk} ${fromY} V${toY - 8} Q${X.trunk} ${toY} ${X.trunk + 8} ${toY} H${X.lamp}`,
+  d: `M${fromX} ${fromY} V${toY - 8} Q${fromX} ${toY} ${fromX + 8} ${toY} H${toX}`,
   stroke: color,
   width: 2,
   ...(dash ? { dash } : {})
@@ -255,11 +266,13 @@ type Who = {
   openText: string
   unreadAt: number | null
   failed: boolean
+  /** The workspace the line stands for; its workers do not repeat its name. */
+  home: string | null
   loose: Drawn[]
   items: DrawnItem[]
   asks: Handoff[]
-  /** A bot's conversations, drawn as rows under its start. */
-  sessions: TreeSession[]
+  /** A bot's conversations, drawn as stations on its trunk with their items and workers under them. */
+  sessions: DrawnTab[]
 }
 
 function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) => string | null, now: number, c: Counters): Line {
@@ -283,20 +296,27 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
     c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title: '回覆了你', quiet: true, age: duration(now - who.unreadAt), since: who.unreadAt, tooltip: `${who.openText} · 回覆了你，還沒讀`, action: who.open })
   }
 
-  const worker = ({ worker: w, lamp }: Drawn, fromY: number, spare: PrRef | undefined): PrRef | undefined => {
+  /** A child of the node at `depth - 1`, which sits at `parentY`; the bot's own children leave from its trunk. */
+  const link = (depth: number, parentY: number, toY: number, dash?: string): void => {
+    const fromX = depth === 2 && parentY === startY ? X.trunk : guideX(depth - 1)
+    lines.push(spur(fromX, parentY === startY ? parentY : parentY + 7, toY, glyphX(depth), who.color, dash))
+  }
+
+  const worker = ({ worker: w, lamp }: Drawn, depth: number, parentY: number, spare: PrRef | undefined): PrRef | undefined => {
     const wy = y + H.row / 2
-    lines.push(spur(fromY, wy, who.color))
-    stations.push(glyph(lamp, X.lamp, wy))
+    link(depth, parentY, wy)
+    stations.push(glyph(lamp, glyphX(depth), wy))
     const own = w.pr ?? spare
     const status = w.pr?.status
     const pr: Pr | null = own
       ? { label: prShort(own.label), tone: lamp === 'bad' && failing(w) ? 'bad' : status?.state === 'MERGED' || status?.checks === 'passing' ? 'ok' : null, action: own.url ? { type: 'pr', url: own.url } : null }
       : null
-    const text = lamp === 'wait' ? waitText(w.waitingFor) : lamp === 'bad' || lamp === 'stuck' ? STATE_TEXT[lamp] : ''
+    // A red PR already says its checks fail; the word is kept for the failures it cannot show.
+    const text = lamp === 'wait' ? waitText(w.waitingFor) : lamp === 'stuck' || (lamp === 'bad' && !(pr?.tone === 'bad')) ? STATE_TEXT[lamp] : ''
     const since = w.stateAt ?? w.startedAt
     const place = [w.repo, w.branch].filter(Boolean).join(' / ')
-    // Only what is known: role and agent, either alone, and the bare word only when neither is.
-    const label = [w.role, w.agent].filter(Boolean).join(' · ') || 'worker'
+    // The task's own title when Orca gives one; otherwise only what is known of it: role and agent.
+    const label = w.title || [w.role, w.agent].filter(Boolean).join(' · ') || 'worker'
     if (lamp === 'run') c.run++
     if (lamp === 'bad' || lamp === 'stuck') {
       c.bad++
@@ -304,70 +324,84 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
     if (lamp === 'wait') {
       c.platform.push({
         who: who.name, color: who.kind === 'bot' ? who.color : null, title: `${label} ${text}`, quiet: false,
-        age: duration(now - (since ?? now)), since: since ?? now, tooltip: `${w.title}${w.waitingFor ? ` · ${w.waitingFor}` : ''} · 開啟終端機`,
+        age: duration(now - (since ?? now)), since: since ?? now, tooltip: `${label}${w.waitingFor ? ` · ${w.waitingFor}` : ''} · 開啟終端機`,
         action: { type: 'worker', terminal: w.terminal, workspace: w.workspace }
       })
     }
     rows.push({
       kind: 'worker',
+      indent: textX(depth),
       label,
+      agent: w.title ? w.agent : null,
       stateText: text,
       stateTone: lamp === 'wait' ? 'wait' : lamp === 'bad' || lamp === 'stuck' ? 'bad' : null,
       age: lamp === 'done' ? duration(now - ended(w)) : since === null ? '—' : duration(now - since),
       waiting: lamp === 'wait',
       done: lamp === 'done',
       tag: lamp === 'run' ? 'run' : lamp === 'bad' || lamp === 'stuck' ? 'bad' : null,
+      place: w.workspace !== null && w.workspace === who.home ? null : w.place,
       pr,
-      title: `${w.title}${place ? ` · ${place}` : ''}${w.waitingFor ? ` · ${w.waitingFor}` : ''} · 開啟終端機`,
+      title: `${label}${w.agent ? ` · ${w.agent}` : ''}${place ? ` · ${place}` : ''}${w.waitingFor ? ` · ${w.waitingFor}` : ''} · 開啟終端機`,
       action: { type: 'worker', terminal: w.terminal, workspace: w.workspace }
     })
     y += H.row
     return w.pr ? spare : undefined
   }
 
-  for (const s of who.sessions) {
-    const sy = y + H.row / 2
-    const state = sessionRow(who, s, now, c, s.title)
-    lines.push(spur(startY, sy, who.color))
-    stations.push(glyph(state.lamp, X.lamp, sy))
-    rows.push({
-      kind: 'worker', label: s.title, stateText: state.text === '完成' ? '' : state.text, stateTone: state.lamp === 'wait' ? 'wait' : null,
-      age: state.age, waiting: state.lamp === 'wait', done: state.lamp === 'done', tag: state.tag, pr: null,
-      title: `${s.title}${s.agent ? ` · ${s.agent}` : ''} · ${who.openText}`, action: who.open
-    })
-    y += H.row
-  }
-  for (const w of who.loose) worker(w, startY, undefined)
-  for (const d of who.items) {
-    const itemY = y + H.row / 2
-    const waiting = d.item?.status === 'needs_you'
+  /** A tab's own chat, where its items and its title lead; the bot's home chat for the rest. */
+  const chatOf = (tab: TreeSession | null): Action => (tab && who.open.type === 'bot' ? { ...who.open, chat: tab.id } : who.open)
+
+  const item = (d: DrawnItem, depth: number, parentY: number, open: Action): void => {
+    let at = parentY
     if (d.item) {
+      const itemY = y + H.row / 2
+      const waiting = d.item.status === 'needs_you'
       if (waiting) {
-        c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title: d.item.title, quiet: false, age: duration(now - d.item.lastActivityAt), since: d.item.lastActivityAt, tooltip: `${d.item.title} · ${who.openText}`, action: who.open })
+        c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title: d.item.title, quiet: false, age: duration(now - d.item.lastActivityAt), since: d.item.lastActivityAt, tooltip: `${d.item.title} · ${who.openText}`, action: open })
       }
       rows.push({
         kind: 'item',
+        indent: textX(depth),
         title: d.item.title,
         age: waiting ? duration(now - d.item.lastActivityAt) : null,
-        tooltip: `${d.item.title} · ${who.openText}`,
-        action: who.open
+        tooltip: `item · ${d.item.title} · ${who.openText}`,
+        action: open
       })
-      stations.push(glyph(waiting ? 'waiting' : 'station', X.trunk, itemY, who.color))
+      if (depth > 1) link(depth, parentY, itemY)
+      stations.push(glyph(waiting ? 'itemWaiting' : 'item', glyphX(depth), itemY, who.color))
       y += H.row
-      lastY = itemY
+      if (depth === 1) lastY = itemY
+      at = itemY
     }
     // One PR the item names goes on its first worker that carries none of its own.
     let spare: PrRef | undefined = d.item?.prs[0]
-    for (const w of d.workers) spare = worker(w, lastY, spare)
+    for (const w of d.workers) spare = worker(w, d.item ? depth + 1 : depth, at, spare)
   }
+
+  for (const w of who.loose) worker(w, 2, startY, undefined)
+  for (const { tab: s, items, workers } of who.sessions) {
+    const sy = y + H.row / 2
+    const state = sessionRow(who, s, now, c, s.title, chatOf(s))
+    stations.push(glyph(state.lamp === 'wait' ? 'waiting' : state.lamp === 'run' ? 'run' : 'station', X.trunk, sy, who.color))
+    rows.push({
+      kind: 'tab', indent: textX(1), title: s.title, stateText: state.text === '完成' ? '' : state.text,
+      age: state.age, waiting: state.lamp === 'wait', done: state.lamp === 'done', tag: state.tag,
+      tooltip: `對話 · ${s.title}${s.agent ? ` · ${s.agent}` : ''} · 開啟這個分頁`, action: chatOf(s)
+    })
+    y += H.row
+    lastY = sy
+    for (const d of items) item(d, 2, sy, chatOf(s))
+    for (const w of workers) worker(w, 2, sy, undefined)
+  }
+  for (const d of who.items) item(d, 1, lastY, who.open)
   for (const h of who.asks) {
     const ay = y + H.row / 2
     const to = lineColor(roster, h.to)
-    lines.push(spur(lastY, ay, who.color, '3 3'))
-    stations.push(glyph('transfer', X.lamp, ay, to))
+    lines.push(spur(X.trunk, lastY, ay, glyphX(2), who.color, '3 3'))
+    stations.push(glyph('transfer', glyphX(2), ay, to))
     const what = h.type === 'question' ? '問' : '交辦'
     rows.push({
-      kind: 'handoff', to: h.to, color: to, what, subject: h.subject,
+      kind: 'handoff', indent: textX(2), to: h.to, color: to, what, subject: h.subject,
       age: h.createdAt === null ? null : duration(now - h.createdAt),
       title: `${h.to} ${what}：${h.subject} · 開啟 ${h.to} 的聊天`,
       action: { type: 'bot', name: h.to, env: envOf(h.to) }
@@ -380,30 +414,30 @@ function drawLine(who: Who, id: string, roster: string[], envOf: (name: string) 
   // A conversation's own lamp sits right of its start, the same lamps its workers use; the panel moves the name past it.
   const own = rows[0].kind === 'start' ? rows[0].session : null
   if (own) stations.push(glyph(own.lamp, X.rootLamp, startY))
-  const times = [...who.loose, ...who.items.flatMap((d) => d.workers)].map((d) => d.worker.stateAt ?? d.worker.startedAt ?? 0)
-  for (const s of [who.session, ...who.sessions]) if (s?.stateAt) times.push(s.stateAt)
+  const times = [...who.loose, ...who.sessions.flatMap((d) => [...d.workers, ...d.items.flatMap((i) => i.workers)]), ...who.items.flatMap((d) => d.workers)].map((d) => d.worker.stateAt ?? d.worker.startedAt ?? 0)
+  for (const s of [who.session, ...who.sessions.map((d) => d.tab)]) if (s?.stateAt) times.push(s.stateAt)
   return { id, kind: who.kind, activityAt: Math.max(0, ...times), rows, shapes: [...trunk, ...lines, ...stations], height: y }
 }
 
 /** A running conversation counts as running, a waiting one goes on the platform, a finished one is drawn grey. */
-function sessionRow(who: Who, s: TreeSession, now: number, c: Counters, title = '等你'): NonNullable<Extract<MapRow, { kind: 'start' }>['session']> {
+function sessionRow(who: Who, s: TreeSession, now: number, c: Counters, title = '等你', action: Action = who.open): NonNullable<Extract<MapRow, { kind: 'start' }>['session']> {
   const age = s.stateAt === null ? '—' : duration(now - s.stateAt)
   if (s.state === 'running') {
     c.run++
     return { lamp: 'run', text: '', age, tag: 'run' }
   }
   if (s.state === 'waiting') {
-    c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title, quiet: false, age, since: s.stateAt ?? now, tooltip: `${who.openText}`, action: who.open })
+    c.platform.push({ who: who.name, color: who.kind === 'bot' ? who.color : null, title, quiet: false, age, since: s.stateAt ?? now, tooltip: `${who.openText}`, action })
     return { lamp: 'wait', text: '等你', age, tag: null }
   }
   return { lamp: 'done', text: '完成', age, tag: null }
 }
 
 function botWho(bot: TreeBot, roster: string[], handoffs: Handoff[], now: number): Who | null {
-  const items = bot.unreadable || bot.paused ? [] : drawnItems(bot, now)
+  const items = bot.unreadable || bot.paused ? [] : drawnItems(bot.items, now)
   const loose = bot.unreadable || bot.paused ? [] : draw(bot.loose, now)
   const asks = bot.paused ? [] : asksOf(bot, handoffs)
-  const sessions = bot.unreadable ? [] : bot.sessions
+  const sessions = bot.unreadable ? [] : bot.sessions.map((t: TreeTab): DrawnTab => ({ tab: t, items: bot.paused ? [] : drawnItems(t.items, now), workers: bot.paused ? [] : draw(t.workers, now) }))
   if (!bot.unreadable && items.length === 0 && loose.length === 0 && asks.length === 0 && sessions.length === 0 && bot.unreadAt === null) return null
   return {
     name: bot.name,
@@ -415,6 +449,7 @@ function botWho(bot: TreeBot, roster: string[], handoffs: Handoff[], now: number
     openText: `開啟 ${bot.name} 的聊天 · ${bot.agent}`,
     unreadAt: bot.unreadAt,
     failed: bot.unreadable,
+    home: null,
     loose,
     items,
     asks,
@@ -436,6 +471,7 @@ function workspaceWho(ws: TreeWorkspace, now: number): Who | null {
     openText: s ? `開啟工作區 ${ws.name}${s.agent ? ` · ${s.agent}` : ''}` : `開啟工作區 ${ws.name}`,
     unreadAt: ws.unreadAt,
     failed: false,
+    home: ws.id,
     loose,
     items: [],
     asks: [],

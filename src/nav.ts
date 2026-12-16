@@ -6,7 +6,8 @@ import { parseHomeChat, unwrapEnvelope } from './parse'
 
 export type NavTarget =
   | { type: 'worker'; terminal: string | null; workspace: string | null }
-  | { type: 'bot'; name: string; env: string | null }
+  /** `chat` opens that chat's tab; without it, the bot's home chat. */
+  | { type: 'bot'; name: string; env: string | null; chat?: string }
   | { type: 'workspace'; workspace: string }
   | { type: 'file'; workspace: string; path: string }
 
@@ -35,11 +36,10 @@ async function openWorker(host: OrcaWorkerApi['host'], t: { terminal: string | n
   throw new Error(failure)
 }
 
-/** The bot's home chat. Orca's plugin host API has no call for it, so this runs the CLI that opens it. */
-async function openBot(env: Env, t: { name: string; env: string | null }): Promise<string> {
+/** A bot's chat, its home one unless named. Orca's plugin host API has no call for it, so this runs the CLI that opens it. */
+async function openBot(env: Env, t: { name: string; env: string | null; chat?: string }): Promise<string> {
   const reach = t.env ? ['--environment', t.env] : []
-  const listed = await env.run('orca', ['bot', 'chats', '--bot', t.name, ...reach, '--json'], CLI_TIMEOUT)
-  const chat = parseHomeChat(unwrapEnvelope(listed.stdout))
+  const chat = t.chat ?? parseHomeChat(unwrapEnvelope((await env.run('orca', ['bot', 'chats', '--bot', t.name, ...reach, '--json'], CLI_TIMEOUT)).stdout))
   if (!chat) throw new Error(`${t.name} 沒有可開啟的聊天`)
   const opened = await env.run('orca', ['bot', 'chats', 'open', chat, '--bot', t.name, ...reach, '--focus', '--json'], CLI_TIMEOUT)
   if (opened.code !== 0) throw new Error(opened.stderr.trim().split(/\r?\n/)[0] || `開啟 ${t.name} 的聊天失敗`)

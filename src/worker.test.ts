@@ -46,6 +46,15 @@ test('a bot opens its home chat through the CLI, on the server the bot lives on'
   await worker.deactivate()
 })
 
+test('a tab opens its own chat without looking up the home one', async () => {
+  const env = fakeEnv({ 'orca bot chats open': ok('{"ok":true}') })
+  const host = mockHost({ results: { 'statusBar.update': { ok: true } } })
+  const worker = await mountWorker({ default: (orca) => activateWith(orca, env) }, { host })
+  assert.deepEqual(await worker.request('nav.open', { type: 'bot', name: 'bot-a', env: null, chat: 'chat-x' }), { via: 'chat' })
+  assert.equal(env.calls.find((c) => c.startsWith('orca bot chats open')), 'orca bot chats open chat-x --bot bot-a --focus')
+  await worker.deactivate()
+})
+
 test('a workspace and a file open through the host', async () => {
   const host = mockHost({ results: { 'statusBar.update': { ok: true }, 'workspace.open': { opened: true }, 'editor.open': { opened: true } } })
   const worker = await mountWorker({ default: (orca) => activateWith(orca, fakeEnv()) }, { host })

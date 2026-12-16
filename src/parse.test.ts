@@ -141,6 +141,7 @@ test('items keep the workers and PRs they link, and the question they wait on', 
         question: { question: 'which one?' },
         links: [
           { kind: 'dispatch', ref: 'ctx_a', title: 'w', state: 'completed', agent: 'codex', startedAt: 5, pr: 'https://github.com/o/r/pull/2' },
+          { kind: 'dispatch', ref: 'ctx_b', latest: 'ctx_c', title: 'again', state: 'working' },
           { kind: 'pr', ref: 'https://github.com/o/r/pull/3' },
           { kind: 'url', ref: 'https://example.com' }
         ]
@@ -150,6 +151,7 @@ test('items keep the workers and PRs they link, and the question they wait on', 
   const [row] = parseItems(linked, 'b', NOW)
   assert.equal(row.asking, 'which one?')
   assert.equal(row.workers[0].prRef?.label, 'o/r#2')
+  assert.deepEqual(row.workers.map((w) => w.ref), ['ctx_a', 'ctx_c'], 'a re-dispatched link is known by its latest dispatch')
   assert.deepEqual(row.prs.map((p) => p.label), ['o/r#3'])
 })
 

@@ -82,6 +82,8 @@ export type TreeWorker = {
   /** When it finished, when the CLI says; a finished worker is measured from here, else from `startedAt`. */
   finishedAt: number | null
   workspace: string | null
+  /** The workspace's name as Orca shows it; null when unknown. */
+  place: string | null
   /** What the worker is for (實作, 審查…), read off its title; null when the title does not say. */
   role: string | null
   /** When it entered its current state; null when Orca does not say. */
@@ -117,11 +119,13 @@ export type TreeBot = {
   /** The bot's items and workers could not be read; the tree has nothing under it. */
   unreadable: boolean
   items: TreeItem[]
-  /** Workers no open item links to, newest first. */
+  /** Workers no open item or open conversation holds, newest first. */
   loose: TreeWorker[]
-  /** The bot's conversations Orca still lists, newest first. */
-  sessions: TreeSession[]
+  /** The bot's conversations Orca still lists, newest first, each with the workers it dispatched. */
+  sessions: TreeTab[]
 }
+/** A bot's open conversation, the items whose workers it dispatched, and its workers that no item links to. */
+export type TreeTab = TreeSession & { items: TreeItem[]; workers: TreeWorker[] }
 /** A conversation the person opened directly; Orca words its state as `working`, `blocked`, `waiting` or `done`. */
 export type TreeSession = { id: string; title: string; agent: string | null; state: 'running' | 'waiting' | 'done'; stateAt: number | null }
 /**

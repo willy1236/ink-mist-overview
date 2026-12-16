@@ -216,7 +216,11 @@ async function readWorktrees(ctx: Context, bots: BotRow[], warnings: string[]): 
   return { byId, byEnv }
 }
 
-type Listed = { ref: string | null; title: string; agent: string | null; state: string; startedAt: number | null; settledAt: number | null; prRef: PrRef | null }
+type Listed = {
+  ref: string | null; title: string; agent: string | null; state: string; startedAt: number | null; settledAt: number | null; prRef: PrRef | null
+  /** The workspace's display name, when the list names it. */
+  place: string | null
+}
 const MAX_WORKSPACE_WORKERS = 25
 
 export async function loadDispatch(ctx: Context): Promise<DispatchData> {
@@ -240,6 +244,7 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
 
   const tree = async (bot: { name: string; env: string | null; paused: boolean }, w: Listed, workspaceId: string | null): Promise<TreeWorker> => {
     let workspace = workspaceId
+    let place = w.place
     const { state: reported, known } = normalizeWorkerState(w.state)
     if (!known) warnings.push(`worker 狀態未知：${w.state}`)
     let state = reported
@@ -268,6 +273,7 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
         branch = wt?.branch ?? null
         // The work list names a workspace by its display name; `workspace.open` needs the id.
         workspace = wt?.rawId ?? workspace
+        place = wt?.name || place
         stateAt = terminal ? (agentOf.get(terminal)?.since ?? null) : null
         // Some dispatches name no agent; the terminal's own agent record still can.
         agent = agent ?? (terminal ? (agentOf.get(terminal)?.agentType ?? null) : null)
@@ -278,7 +284,7 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
     const finishedAt = reported === 'done' ? (w.settledAt ?? stateAt) : null
     return {
       ref: w.ref, title: w.title, agent, role: roleOf(w.title), state, waitingFor, rawState: w.state, startedAt: w.startedAt, finishedAt, stateAt,
-      workspace, terminal, repo, branch, pr: await withPrStatus(ctx, w.prRef, warnings)
+      workspace, place, terminal, repo, branch, pr: await withPrStatus(ctx, w.prRef, warnings)
     }
   }
 
@@ -295,33 +301,42 @@ export async function loadDispatch(ctx: Context): Promise<DispatchData> {
             item.workers.map((lw) => {
               if (lw.ref) linked.add(lw.ref)
               const listed = lw.ref ? byRef.get(lw.ref) : undefined
-              return tree(bot, { ...lw, agent: lw.agent ?? listed?.agent ?? null, prRef: lw.prRef ?? listed?.prRef ?? null }, null)
+              return tree(bot, { ...lw, agent: lw.agent ?? listed?.agent ?? null, prRef: lw.prRef ?? listed?.prRef ?? null, place: listed?.workspace ?? null }, null)
             })
           )
           return { number: item.number, title: item.title, status: item.status, stale: item.stale, lastActivityAt: item.lastActivityAt, asking: item.asking, prs: item.prs, workers }
         })
       )
       if (items.truncated) warnings.push(`${bot.name}：item 超過 ${MAX_PAGES} 頁，只顯示前 ${MAX_PAGES} 頁`)
-      const loose = await Promise.all(
-        work
-          .filter((w) => !w.ref || !linked.has(w.ref))
-          .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
-          .slice(0, LOOSE_WORKERS_SHOWN)
-          .map((w) => tree(bot, { ...w, settledAt: null }, null))
-      )
       const sorted = treeItems.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
       // A bot's conversation is titled in its chat, renamed or not. A paused bot's chats are not read; a chat
       // that failed to load is reported by the handoffs, so either falls back to the title worktree ps gives.
       const chats = bot.paused || !home?.sessions.length ? new Map<string, string | null>() : await chatsOf(ctx, bot).catch(() => new Map<string, string | null>())
+      const sessions = (home?.sessions ?? [])
+        .sort((a, b) => (b.since ?? 0) - (a.since ?? 0))
+        .map((x) => ({ id: x.id, title: chats.get(x.id) ?? x.title, agent: x.agent, state: sessionState(x.state), stateAt: x.since }))
+      // The work list names the dispatching chat by its title only, so a worker goes under the first open chat of
+      // that title; one whose chat is closed stays on the bot.
+      const groups = new Map<string, ParsedWorker[]>()
+      for (const w of work.filter((w) => !w.ref || !linked.has(w.ref)).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))) {
+        const key = sessions.find((s) => s.title === w.source)?.id ?? ''
+        groups.set(key, [...(groups.get(key) ?? []), w])
+      }
+      const treeOf = (key: string): Promise<TreeWorker[]> =>
+        Promise.all((groups.get(key) ?? []).slice(0, LOOSE_WORKERS_SHOWN).map((w) => tree(bot, { ...w, settledAt: null, place: w.workspace }, null)))
+      const loose = await treeOf('')
+      // An item goes under the open chat that dispatched its first worker; one with none stays on the bot.
+      const tabOf = (item: ItemRow): string =>
+        item.workers.map((lw) => sessions.find((s) => lw.ref && s.title === byRef.get(lw.ref)?.source)?.id).find((id) => id !== undefined) ?? ''
+      const placed = new Map(items.rows.map((row) => [row.number, tabOf(row)]))
+      const tabs = await Promise.all(sessions.map(async (s) => ({ ...s, items: sorted.filter((i) => placed.get(i.number) === s.id), workers: await treeOf(s.id) })))
       return {
         name: bot.name, agent: bot.agent, host: bot.host, env: bot.env, paused: bot.paused, unreadable: false,
         home: home?.rawId ?? null,
         unreadAt: home?.unread ? home.lastActivityAt : null,
         lastActivityAt: Math.max(home?.lastActivityAt ?? 0, sorted[0]?.lastActivityAt ?? 0),
-        items: sorted, loose,
-        sessions: (home?.sessions ?? [])
-          .sort((a, b) => (b.since ?? 0) - (a.since ?? 0))
-          .map((x) => ({ id: x.id, title: chats.get(x.id) ?? x.title, agent: x.agent, state: sessionState(x.state), stateAt: x.since }))
+        items: sorted.filter((i) => placed.get(i.number) === ''), loose,
+        sessions: tabs
       }
     })
   )
@@ -405,7 +420,8 @@ async function workspaceLines(
       const coordinatorId = creator?.id ?? (fallback as Worktree).rawId
       // An abandoned worker was fenced by its coordinator, which `outcome` still calls failed; only `state` says a worker failed.
       const worker = await tree({ name: coordinatorId, env: null, paused: false }, {
-        ref: w.ref, title: `worker ${w.ref}`, agent: w.agent ?? agent?.agentType ?? null, state: w.state, startedAt: agent?.since ?? null, settledAt: null, prRef: null
+        ref: w.ref, title: '', agent: w.agent ?? agent?.agentType ?? null, state: w.state, startedAt: agent?.since ?? null, settledAt: null, prRef: null,
+        place: home?.name ?? null
       }, w.workspace ? (home?.rawId ?? null) : null)
       let line = creator
       if (!line) {
